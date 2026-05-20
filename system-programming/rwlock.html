@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>pthread_rwlock · 읽기 공유와 쓰기 독점</title>
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="../operating-systems/shared.css">
+</head>
+<body>
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <h1>pthread_rwlock</h1>
+    <p class="subtitle">여러 스레드가 함께 읽을 수 있습니다. 쓰려면 모든 읽기·쓰기 잠금이 풀릴 때까지 기다립니다.</p>
+  </header>
+
+  <section class="scene" aria-label="pthread_rwlock 시뮬레이터">
+    <div class="scene-head">
+      <span class="guide-line">추천 순서: rdlock 두 번 → wrlock → rdlock → 읽기 unlock 두 번</span>
+      <span class="counter" id="rw-counter">readers: 0 / writer: none</span>
+    </div>
+
+    <div class="visual-stage">
+      <div class="queue-grid">
+        <div class="queue-box">
+          <div class="queue-label">읽는 중 (공유 · Shared Readers)</div>
+          <div class="queue" id="rw-readers"></div>
+        </div>
+        <div class="queue-box">
+          <div class="queue-label">쓰는 중 (독점 · Exclusive Writer)</div>
+          <div class="queue" id="rw-writer"></div>
+        </div>
+      </div>
+
+      <div class="queue-box">
+        <div class="queue-label">대기 큐 (R = 읽기 · W = 쓰기)</div>
+        <div class="queue" id="rw-queue"></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button type="button" class="btn primary" onclick="rwAcquire('R')">rdlock() 읽기 요청</button>
+      <button type="button" class="btn" onclick="rwAcquire('W')">wrlock() 쓰기 요청</button>
+      <button type="button" class="btn" id="rw-btn-ur" onclick="rwRelease('R')">읽기 unlock</button>
+      <button type="button" class="btn" id="rw-btn-uw" onclick="rwRelease('W')">쓰기 unlock</button>
+      <button type="button" class="btn danger" onclick="resetRw()">초기화</button>
+    </div>
+
+    <div class="status" id="rw-status" role="status" aria-live="polite">rdlock()을 여러 번 눌러 읽기 스레드가 동시에 들어가는지 확인하세요.</div>
+  </section>
+
+  <details class="learning-detail">
+    <summary>핵심 정리와 C 코드 예시</summary>
+    <div class="detail-content">
+      <ul>
+        <li><code>pthread_rwlock_rdlock()</code>: 쓰기 스레드가 없으면 여러 읽기 스레드가 동시에 진입합니다.</li>
+        <li><code>pthread_rwlock_wrlock()</code>: 읽기와 쓰기 스레드가 모두 없어야 단독으로 진입합니다.</li>
+        <li>이 예제는 쓰기 기아를 막는 설명용 FIFO 정책(대기 쓰기 뒤의 신규 읽기는 대기)을 따릅니다. 실제 우선순위는 OS 구현에 따라 다릅니다.</li>
+      </ul>
+      <pre><code>pthread_rwlock_t lock = PTHREAD_RWLOCK_INITIALIZER;
+
+/* 읽기 스레드 */
+pthread_rwlock_rdlock(&amp;lock);
+/* 공유 데이터 읽기 */
+pthread_rwlock_unlock(&amp;lock);
+
+/* 쓰기 스레드 */
+pthread_rwlock_wrlock(&amp;lock);
+/* 공유 데이터 수정 */
+pthread_rwlock_unlock(&amp;lock);
+
+pthread_rwlock_destroy(&amp;lock);</code></pre>
+      <p class="minor">참고: <a href="https://pubs.opengroup.org/onlinepubs/9799919799/functions/pthread_rwlock_rdlock.html">POSIX pthread_rwlock_rdlock()</a></p>
+    </div>
+  </details>
+</main>
+
+<script src="../operating-systems/shared.js"></script>
+<script>
+  let rw;
+
+  function renderRw() {
+    document.getElementById('rw-counter').textContent = `readers: ${rw.readers.length} / writer: ${rw.writer === null ? 'none' : 'T' + rw.writer}`;
+    renderQueue('rw-readers', rw.readers, true);
+    renderQueue('rw-writer', rw.writer === null ? [] : [rw.writer], true);
+    renderQueue('rw-queue', rw.queue.map(t => t.id));
+    document.getElementById('rw-queue').querySelectorAll('.person-pill').forEach((pill, i) => {
+      pill.textContent = `T${rw.queue[i].id} · ${rw.queue[i].mode}`;
+    });
+    document.getElementById('rw-btn-ur').disabled = rw.readers.length === 0;
+    document.getElementById('rw-btn-uw').disabled = rw.writer === null;
+  }
+
+  function rwAdmit() {
+    if (rw.writer !== null || !rw.queue.length) return;
+    if (rw.queue[0].mode === 'W') {
+      if (!rw.readers.length) rw.writer = rw.queue.shift().id;
+    } else {
+      while (rw.queue.length && rw.queue[0].mode === 'R') rw.readers.push(rw.queue.shift().id);
+    }
+  }
+
+  function rwAcquire(mode) {
+    const id = rw.next++;
+    rw.queue.push({ id, mode });
+    rwAdmit();
+    const admitted = rw.writer === id || rw.readers.includes(id);
+    setStatus('rw-status', `T${id} (${mode === 'R' ? '읽기' : '쓰기'}) ` +
+      (admitted ? '잠금 획득!' : '대기 — 앞선 점유자나 대기 쓰기가 끝날 때까지 기다립니다.'), admitted ? 'ok' : 'warn');
+    renderRw();
+  }
+
+  function rwRelease(mode) {
+    const id = mode === 'R' ? rw.readers.shift() : rw.writer;
+    if (id === undefined || id === null) return;
+    if (mode === 'W') rw.writer = null;
+    rwAdmit();
+    setStatus('rw-status', `T${id} unlock() → 진입 가능한 대기 스레드가 잠금을 획득합니다.`, 'ok');
+    renderRw();
+  }
+
+  function resetRw() {
+    rw = { readers: [], writer: null, queue: [], next: 1 };
+    setStatus('rw-status', 'rdlock()을 여러 번 눌러 읽기 스레드가 동시에 들어가는지 확인하세요.', '');
+    renderRw();
+  }
+
+  resetRw();
+</script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>
