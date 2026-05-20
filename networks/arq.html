@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ARQ · S&amp;W · GBN · SR</title>
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="./transport.css">
+  <style>
+    .arq-panels {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .arq-col {
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--color-inset);
+      min-width: 0;
+    }
+    .arq-col h3 { font-size: 15px; margin-bottom: 2px; }
+    .arq-sub { font-size: 11.5px; color: var(--color-muted); margin-bottom: 8px; }
+    .arq-trace { width: 100%; height: 400px; }
+    .arq-trace text { fill: var(--color-ink); font-size: 10.5px; font-family: var(--mono); }
+    .arq-trace .rail { stroke: var(--color-border-strong); stroke-width: 1; }
+    .arq-trace .data { stroke: var(--color-brand); }
+    .arq-trace .ack { stroke: var(--color-muted); stroke-dasharray: 4 3; }
+    .arq-trace .retry { stroke: var(--amber); stroke-width: 2; }
+    .arq-trace .loss { stroke: var(--red); }
+    .arq-trace .arrow { fill: none; stroke-width: 1.6; }
+    .arq-trace .faint { opacity: .14; }
+    .arq-buf { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 8px; }
+    .arq-pkt {
+      padding: 3px 7px;
+      border-radius: 999px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--color-muted);
+    }
+    .arq-pkt.done { background: var(--color-brand-soft); border-color: var(--color-brand); color: var(--color-brand); font-weight: 600; }
+    .arq-pkt.held { background: var(--amber-dim); border-color: var(--amber-border); color: var(--amber); font-weight: 600; }
+    .arq-status { font-size: 12.5px; color: var(--color-ink); line-height: 1.5; min-height: 38px; }
+    .swatch { width: 18px; height: 0; border-top: 2px solid var(--color-brand); display: inline-block; }
+    .swatch.ack { border-color: var(--color-muted); border-top-style: dashed; }
+    .swatch.retry { border-color: var(--amber); }
+    .swatch.loss { border-color: var(--red); }
+    @media (max-width: 860px) {
+      .arq-panels { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body class="minimal-lesson">
+<main class="page" id="arq-study">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <nav class="topic-nav" aria-label="전송 계층 주제">
+      <a href="./udp.html">UDP</a>
+      <a href="./tcp.html">TCP</a>
+      <a href="./reliable-transfer.html">RDT</a>
+      <a href="./arq.html" aria-current="page">ARQ</a>
+    </nav>
+    <h1>ARQ · S&amp;W · GBN · SR</h1>
+    <p class="subtitle">같은 P2 손실 상황에서 세 가지 재전송 방식의 재전송 범위와 수신 버퍼 차이를 나란히 비교합니다.</p>
+    <p class="key-rule">S&amp;W: 1개씩 · GBN: 손실 이후 전부 재전송 · SR: 손실 패킷만 재전송</p>
+  </header>
+
+  <section class="scene" aria-label="ARQ 비교 시뮬레이터">
+    <div class="lesson-toolbar">
+      <div class="scenario-picker">
+        <label for="arq-scenario">전송 상황</label>
+        <select id="arq-scenario">
+          <option value="loss">P2 손실 · 재전송 방식 비교</option>
+          <option value="normal">손실 없음 · 파이프라이닝 비교</option>
+        </select>
+      </div>
+      <span id="arq-phase" class="step-counter" aria-live="polite"></span>
+    </div>
+
+    <div class="controls" aria-label="재생 제어">
+      <button type="button" id="arq-reset">처음</button>
+      <button type="button" id="arq-prev">← 이전</button>
+      <button type="button" id="arq-play" aria-pressed="false">재생</button>
+      <button type="button" id="arq-next" class="primary">다음 →</button>
+    </div>
+    <label for="arq-time" class="visually-hidden">단계 탐색</label>
+    <input id="arq-time" type="range" min="0" max="5" step="1" value="0">
+
+    <div class="current-explanation" aria-live="polite" aria-atomic="true">
+      <h2 id="arq-title"></h2>
+      <p id="arq-desc"></p>
+    </div>
+
+    <div class="legend" aria-label="범례">
+      <span class="legend-item"><span class="swatch"></span>데이터 →</span>
+      <span class="legend-item"><span class="swatch ack"></span>← ACK</span>
+      <span class="legend-item"><span class="swatch retry"></span>재전송 →</span>
+      <span class="legend-item"><span class="swatch loss"></span>× 손실</span>
+    </div>
+
+    <div class="arq-panels">
+      <div class="arq-col">
+        <h3>S&amp;W</h3>
+        <div class="arq-sub">윈도 1 · 순서 밖 보관 없음</div>
+        <svg class="arq-trace" id="arq-sw" role="img" aria-label="S&W 시간선"></svg>
+        <div class="arq-buf" id="arq-sw-buffer"></div>
+        <div class="arq-status" id="arq-sw-status"></div>
+      </div>
+      <div class="arq-col">
+        <h3>GBN</h3>
+        <div class="arq-sub">윈도 4 · 누적 ACK · 보관 없음</div>
+        <svg class="arq-trace" id="arq-gbn" role="img" aria-label="GBN 시간선"></svg>
+        <div class="arq-buf" id="arq-gbn-buffer"></div>
+        <div class="arq-status" id="arq-gbn-status"></div>
+      </div>
+      <div class="arq-col">
+        <h3>SR</h3>
+        <div class="arq-sub">윈도 4 · 개별 ACK · 버퍼 보관</div>
+        <svg class="arq-trace" id="arq-sr" role="img" aria-label="SR 시간선"></svg>
+        <div class="arq-buf" id="arq-sr-buffer"></div>
+        <div class="arq-status" id="arq-sr-status"></div>
+      </div>
+    </div>
+  </section>
+
+  <details class="learning-detail">
+    <summary>S&amp;W · GBN · SR 핵심 비교</summary>
+    <div class="detail-content">
+      <ul>
+        <li><strong>Stop-and-Wait (S&amp;W)</strong>: 패킷 1개를 보내고 ACK가 올 때까지 기다려 단순하지만 전송 효율이 낮습니다.</li>
+        <li><strong>Go-Back-N (GBN)</strong>: 여러 개를 연속 전송하지만, 수신자가 순서 밖 패킷(P3·P4)을 버리므로 P2 손실 시 P2·P3·P4를 모두 재전송합니다.</li>
+        <li><strong>Selective Repeat (SR)</strong>: 수신자가 P3·P4를 버퍼에 보관하고 개별 ACK를 보내므로, 손실된 P2만 1회 재전송하면 됩니다.</li>
+      </ul>
+    </div>
+  </details>
+</main>
+
+<script src="../svg.js"></script>
+<script>
+(() => {
+  const q = id => document.getElementById(id);
+  let scenario = 'loss', step = 0, timer = null;
+
+  const STAGES = [
+    { title: '전송 전', loss: 'P1~P4를 보낼 준비 상태입니다. 다음 →를 눌러 세 방식의 차이를 비교하세요.', normal: 'P1~P4를 손실 없이 전송할 때 파이프라이닝 효과를 비교합니다.' },
+    { title: '첫 전송', loss: 'S&W는 P1 하나만 보내고 기다립니다. GBN·SR은 P1~P4를 연속 전송하며 P2가 손실됩니다.', normal: 'S&W는 P1 하나만 전송하고, GBN·SR은 P1~P4를 한꺼번에 보냅니다.' },
+    { title: '수신 · ACK 확인', loss: 'GBN은 P3·P4를 버리고 중복 ACK 1을 보냅니다. SR은 P3·P4를 버퍼에 보관하고 개별 ACK를 보냅니다.', normal: 'GBN은 누적 ACK 4로, SR은 개별 ACK 1~4로 모두 확인합니다.' },
+    { title: 'P2 타임아웃', loss: 'P2의 ACK가 도착하지 않아 송신 타이머가 만료됩니다.', normal: '손실이 없어 타임아웃이 발생하지 않습니다.' },
+    { title: '손실 복구', loss: 'GBN은 P2·P3·P4(3개)를 모두 재전송합니다. SR은 빠진 P2(1개)만 재전송해 보관한 P3·P4와 이어 전달합니다.', normal: 'S&W가 남은 패킷을 차례대로 전송합니다.' },
+    { title: '전체 전송 완료', loss: '모두 P1~P4 전달을 마쳤습니다. 재전송 횟수는 S&W 1회, GBN 3회, SR 1회입니다.', normal: '세 방식 모두 손실 없이 P1~P4 전달을 완료했습니다.' }
+  ];
+
+  function events(kind, loss) {
+    const out = [];
+    const add = (type, n, t, stage, extra = {}) => out.push({ type, n, t, stage, ...extra });
+    if (kind === 'sw') {
+      add('data', 1, 0, 1); add('ack', 1, 32, 2);
+      add(loss ? 'loss' : 'data', 2, 72, 2);
+      if (loss) { add('timer', 2, 186, 3); add('retry', 2, 198, 4); add('ack', 2, 230, 4); add('data', 3, 266, 5); add('ack', 3, 298, 5); add('data', 4, 334, 5); add('ack', 4, 366, 5); }
+      else { add('ack', 2, 104, 2); add('data', 3, 144, 4); add('ack', 3, 176, 4); add('data', 4, 216, 5); add('ack', 4, 248, 5); }
+    } else {
+      for (let n = 1; n <= 4; n++) add(loss && n === 2 ? 'loss' : 'data', n, (n - 1) * 20, 1);
+      add('ack', 1, 32, 2);
+      if (loss) {
+        if (kind === 'gbn') { add('ack', 1, 72, 2, { dup: true }); add('ack', 1, 92, 2, { dup: true }); }
+        else { add('ack', 3, 72, 2); add('ack', 4, 92, 2); }
+        add('timer', 2, 186, 3); add('retry', 2, 198, 4); add('ack', 2, 230, 4);
+        if (kind === 'gbn') { add('retry', 3, 218, 4); add('retry', 4, 238, 4); add('ack', 3, 250, 4); add('ack', 4, 270, 5); }
+      } else {
+        for (let n = 2; n <= 4; n++) add('ack', n, 32 + (n - 1) * 20, 2);
+      }
+    }
+    return out;
+  }
+
+  function summary(kind) {
+    const loss = scenario === 'loss';
+    if (step === 0) return '전송 대기';
+    if (!loss) {
+      if (step === 1) return kind === 'sw' ? 'P1 전송 후 대기' : 'P1~P4 연속 전송';
+      if (step <= 3) return kind === 'sw' ? 'ACK 1 → P2 전송' : kind === 'gbn' ? '누적 ACK 4 확인' : '개별 ACK 1~4 확인';
+      if (step === 4) return kind === 'sw' ? 'P3 전송 · 확인' : '재전송 0개';
+      return '완료 · 재전송 0개';
+    }
+    return {
+      sw: ['', 'P1만 전송 후 대기', 'P2 손실 · P3~4 미전송', 'P2 타임아웃', 'P2만 재전송', '완료 · 재전송 1개'],
+      gbn: ['', 'P1~P4 전송 · P2 손실', 'P3·P4 폐기 · 중복 ACK 1', 'P2 타임아웃', 'P2·P3·P4 모두 재전송', '완료 · 재전송 3개'],
+      sr: ['', 'P1~P4 전송 · P2 손실', 'P3·P4 보관 · 개별 ACK', 'P2 타임아웃', 'P2만 재전송 → 일괄 전달', '완료 · 재전송 1개']
+    }[kind][step];
+  }
+
+  function packetStates(kind) {
+    const loss = scenario === 'loss';
+    if (step === 0) return ['대기', '대기', '대기', '대기'];
+    if (step === 1) return ['이동', kind === 'sw' ? '대기' : loss ? '손실' : '이동', kind === 'sw' ? '대기' : '이동', kind === 'sw' ? '대기' : '이동'];
+    if (!loss) {
+      if (kind !== 'sw' || step === 5) return ['전달', '전달', '전달', '전달'];
+      return step < 4 ? ['전달', '전달', '대기', '대기'] : ['전달', '전달', '전달', '대기'];
+    }
+    if (step === 5 || (step === 4 && kind !== 'sw')) return ['전달', '전달', '전달', '전달'];
+    if (step === 4) return ['전달', '전달', '대기', '대기'];
+    return kind === 'sr' ? ['전달', '누락', '보관', '보관'] : kind === 'gbn' ? ['전달', '누락', '폐기', '폐기'] : ['전달', '누락', '대기', '대기'];
+  }
+
+  function draw(kind) {
+    const svg = q('arq-' + kind), w = 264, h = 400;
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    svg.replaceChildren();
+    const left = 56, right = w - 56, y = t => 38 + t * 0.86;
+    svg.append(
+      svgElement('line', { x1: left, y1: 26, x2: left, y2: 386, class: 'rail' }),
+      svgElement('line', { x1: right, y1: 26, x2: right, y2: 386, class: 'rail' }),
+      svgElement('text', { x: left, y: 16, 'text-anchor': 'middle', 'font-weight': 600 }, '송신'),
+      svgElement('text', { x: right, y: 16, 'text-anchor': 'middle', 'font-weight': 600 }, '수신')
+    );
+    const defs = svgElement('defs');
+    for (const [type, color] of [['data', 'var(--color-brand)'], ['retry', 'var(--amber)'], ['ack', 'var(--color-muted)']]) {
+      const m = svgElement('marker', { id: `arq-${kind}-${type}`, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 5, markerHeight: 5, orient: 'auto' });
+      m.append(svgElement('path', { d: 'M0 0 L8 4 L0 8 Z', fill: color }));
+      defs.append(m);
+    }
+    svg.append(defs);
+
+    for (const e of events(kind, scenario === 'loss')) {
+      const g = svgElement('g', { class: e.stage > step ? 'faint' : '' });
+      if (e.type === 'timer') {
+        g.append(svgElement('line', { x1: left, y1: y(e.t), x2: right, y2: y(e.t), class: 'rail' }));
+        g.append(svgElement('text', { x: w / 2, y: y(e.t) - 6, 'text-anchor': 'middle' }, 'P2 타임아웃'));
+      } else {
+        const ack = e.type === 'ack', lost = e.type === 'loss';
+        const x1 = ack ? right : left, x2 = lost ? w / 2 : ack ? left : right;
+        const y1 = y(e.t), y2 = y(e.t + (lost ? 15 : 28));
+        g.append(svgElement('line', { x1, y1, x2, y2, class: 'arrow ' + e.type, ...(!lost ? { 'marker-end': `url(#arq-${kind}-${e.type})` } : {}) }));
+        const label = ack ? `ACK${e.n}${e.dup ? '↺' : ''}` : `P${e.n}${e.type === 'retry' ? '↻' : ''}`;
+        g.append(svgElement('text', {
+          x: ack ? right + 6 : left - 6,
+          y: y1 + 3.5,
+          'text-anchor': ack ? 'start' : 'end',
+          fill: e.type === 'retry' ? 'var(--amber)' : lost ? 'var(--red)' : 'var(--color-ink)'
+        }, label));
+        if (lost) {
+          g.append(
+            svgElement('line', { x1: x2 - 4, y1: y2 - 4, x2: x2 + 4, y2: y2 + 4, class: 'arrow loss' }),
+            svgElement('line', { x1: x2 + 4, y1: y2 - 4, x2: x2 - 4, y2: y2 + 4, class: 'arrow loss' })
+          );
+        }
+      }
+      svg.append(g);
+    }
+
+    const box = q('arq-' + kind + '-buffer');
+    box.replaceChildren(...packetStates(kind).map((v, i) => {
+      const span = document.createElement('span');
+      span.className = 'arq-pkt ' + (v === '전달' ? 'done' : v === '보관' ? 'held' : '');
+      span.textContent = `P${i + 1} ${v}`;
+      return span;
+    }));
+    q('arq-' + kind + '-status').textContent = summary(kind);
+  }
+
+  function stop() {
+    clearInterval(timer);
+    timer = null;
+    q('arq-play').textContent = '재생';
+    q('arq-play').setAttribute('aria-pressed', 'false');
+  }
+
+  function render() {
+    const info = STAGES[step];
+    q('arq-time').value = step;
+    q('arq-phase').textContent = `${step + 1} / ${STAGES.length}`;
+    q('arq-title').textContent = info.title;
+    q('arq-desc').textContent = info[scenario];
+    q('arq-prev').disabled = step === 0;
+    q('arq-next').disabled = step === STAGES.length - 1;
+    ['sw', 'gbn', 'sr'].forEach(draw);
+  }
+
+  function go(n) {
+    stop();
+    step = Math.max(0, Math.min(STAGES.length - 1, n));
+    render();
+  }
+
+  q('arq-scenario').addEventListener('change', e => { scenario = e.target.value; go(0); });
+  q('arq-reset').addEventListener('click', () => go(0));
+  q('arq-prev').addEventListener('click', () => go(step - 1));
+  q('arq-next').addEventListener('click', () => go(step + 1));
+  q('arq-time').addEventListener('input', e => go(Number(e.target.value)));
+  q('arq-play').addEventListener('click', () => {
+    if (timer) { stop(); return; }
+    if (step === STAGES.length - 1) step = 0;
+    q('arq-play').textContent = '정지';
+    q('arq-play').setAttribute('aria-pressed', 'true');
+    render();
+    timer = setInterval(() => {
+      if (step < STAGES.length - 1) { step++; render(); }
+      else stop();
+    }, 1500);
+  });
+
+  render();
+})();
+</script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>

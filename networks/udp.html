@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UDP · 데이터그램 전송</title>
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="./transport.css">
+</head>
+<body data-protocol="udp" class="minimal-lesson">
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <nav class="topic-nav" aria-label="전송 계층 주제">
+      <a href="./udp.html" aria-current="page">UDP</a>
+      <a href="./tcp.html">TCP</a>
+      <a href="./reliable-transfer.html">RDT</a>
+      <a href="./arq.html">ARQ</a>
+    </nav>
+    <h1>UDP</h1>
+    <p class="subtitle">연결 수립 없이 데이터그램을 독립 전송하며, 손실이나 순서 뒤바뀜을 스스로 복구하지 않습니다.</p>
+    <p class="key-rule">메시지 경계는 보존 · 전달과 순서는 보장하지 않음</p>
+  </header>
+
+  <section class="scene" aria-label="단계별 학습">
+    <div class="lesson-toolbar">
+      <div class="scenario-picker">
+        <label for="scenario">학습 예시</label>
+        <select id="scenario">
+          <option value="normal">정상 전송 · 메시지 경계 보존</option>
+          <option value="loss">B 손실 · 재전송 없음</option>
+          <option value="reorder">순서 뒤바뀜 · A → C → B</option>
+        </select>
+      </div>
+      <span id="count" aria-live="polite"></span>
+    </div>
+
+    <div class="controls" aria-label="재생 제어">
+      <button id="reset" type="button">처음</button>
+      <button id="prev" type="button">← 이전</button>
+      <button id="play" type="button" aria-pressed="false">재생</button>
+      <button id="next" type="button" class="primary">다음 →</button>
+    </div>
+    <label for="progress" class="visually-hidden">단계 탐색</label>
+    <input id="progress" type="range" min="0" max="1" step="1" value="0">
+
+    <div class="current-explanation" aria-live="polite" aria-atomic="true">
+      <h2 id="current-title"></h2>
+      <p id="description"></p>
+    </div>
+
+    <div class="udp-summary">
+      <span>수신 앱 전달 결과: <strong id="udp-delivered">없음</strong></span>
+      <span class="minor">세로 막대(|)는 분리된 메시지 경계</span>
+    </div>
+
+    <svg id="trace" role="img" aria-labelledby="trace-title trace-desc"></svg>
+  </section>
+
+  <details class="learning-detail">
+    <summary>송수신 상태와 단계 목록</summary>
+    <div class="detail-content">
+      <dl>
+        <div><dt>송신 측</dt><dd id="sender"></dd></div>
+        <div><dt>수신 측</dt><dd id="receiver"></dd></div>
+        <div><dt>수신 앱 전달</dt><dd id="delivered"></dd></div>
+      </dl>
+      <ol id="steps" aria-label="단계 목록"></ol>
+    </div>
+  </details>
+
+  <details class="learning-detail">
+    <summary>UDP 핵심 정리</summary>
+    <div class="detail-content">
+      <ul>
+        <li><strong>메시지 경계 유지</strong>: 각 데이터그램은 합쳐지지 않고 독립된 메시지로 전달됩니다.</li>
+        <li><strong>신뢰성 없음</strong>: ACK, 재전송, 순서 복원이 필요하면 상위 앱이나 프로토콜(예: QUIC)이 직접 구현합니다.</li>
+        <li><strong>작은 헤더</strong>: 출발지/목적지 포트, 길이, 체크섬으로 이루어진 8바이트 헤더만 사용합니다.</li>
+      </ul>
+      <p class="minor" style="margin-top:10px">참고: <a href="https://www.rfc-editor.org/rfc/rfc768.html">IETF RFC 768 · UDP</a></p>
+    </div>
+  </details>
+</main>
+<script src="../svg.js"></script>
+<script src="./transport.js"></script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>

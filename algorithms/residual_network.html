@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>잔여 네트워크 &amp; 증가 경로</title>
+  <link rel="stylesheet" href="../theme.css">
+  <style>
+    .flow-stage {
+      padding: 16px;
+      border-radius: 12px;
+      background: var(--color-inset);
+    }
+    .flow-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 13px;
+      color: var(--color-muted);
+    }
+    .flow-badge {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: var(--color-brand-soft);
+      color: var(--color-brand);
+    }
+    #flow-svg { width: 100%; max-width: 580px; margin: 0 auto; }
+    .line-sw { width: 20px; height: 2.5px; display: inline-block; border-radius: 2px; }
+    .dash-sw { width: 20px; height: 0; border-top: 2px dashed; display: inline-block; }
+    .flow-legend { margin-top: 12px; }
+    .formula-box {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--color-inset);
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--color-brand);
+      margin-bottom: 12px;
+      line-height: 1.8;
+    }
+  </style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <h1>잔여 네트워크 &amp; 증가 경로</h1>
+    <p class="subtitle">이미 보낸 유량을 역방향 간선으로 되돌려 더 큰 최대 유량을 찾는 과정을 5단계로 확인합니다.</p>
+    <p class="key-rule">순방향 잔여 = 용량 − 유량 · 역방향 잔여 = 현재 유량 (취소 가능량)</p>
+  </header>
+
+  <section class="scene" aria-label="최대 유량 단계별 시각화">
+    <div class="tab-bar" id="step-tabs" role="tablist" aria-label="단계 선택"></div>
+
+    <div class="lesson-toolbar">
+      <div class="controls" aria-label="단계 이동">
+        <button type="button" id="btn-reset">처음</button>
+        <button type="button" id="btn-prev">← 이전</button>
+        <button type="button" id="btn-next" class="primary">다음 →</button>
+      </div>
+      <span class="step-counter" id="progress" aria-live="polite"></span>
+    </div>
+
+    <div class="current-explanation" aria-live="polite" aria-atomic="true">
+      <h2 id="step-title"></h2>
+      <p id="step-desc"></p>
+    </div>
+
+    <div class="flow-stage">
+      <div class="flow-head">
+        <span id="view-mode">유량 네트워크 (유량 / 용량)</span>
+        <span class="flow-badge" id="total-flow">총 유량: 0</span>
+      </div>
+      <svg id="flow-svg" viewBox="0 0 580 260" role="img" aria-label="최대 유량과 잔여 네트워크 다이어그램"></svg>
+    </div>
+
+    <div class="legend flow-legend" aria-label="범례">
+      <span class="legend-item"><span class="line-sw" style="background:var(--color-brand)"></span>유량 / 순방향 잔여</span>
+      <span class="legend-item"><span class="dash-sw" style="border-color:var(--amber)"></span>역방향 간선 (유량 취소)</span>
+      <span class="legend-item"><span class="line-sw" style="background:var(--green)"></span>증가 경로</span>
+    </div>
+  </section>
+
+  <details class="learning-detail">
+    <summary>핵심 개념 정리</summary>
+    <div class="detail-content">
+      <div class="formula-box">순방향 잔여 용량 = capacity − flow<br>역방향 잔여 용량 = flow (이미 보낸 양만큼 되돌릴 수 있음)</div>
+      <ul>
+        <li><strong>왜 역방향 간선이 필요한가요?</strong> 처음에 <code>S→A→B→T</code>로 유량 10을 보내면 원래 그래프에서는 더 보낼 길이 막혀 보입니다. 역방향 <code>B→A</code>로 <code>A→B</code>의 유량을 취소할 수 있어야 최대 유량 20에 도달합니다.</li>
+        <li><strong>증가 경로(Augmenting Path)</strong>: 잔여 네트워크에서 <code>S → T</code>로 이어지는 경로이며, 경로 위 최소 잔여 용량(병목)만큼 총 유량을 늘릴 수 있습니다.</li>
+        <li><strong>종료 조건</strong>: 잔여 네트워크에 <code>S → T</code> 경로가 더 이상 없으면 현재 유량이 최대 유량입니다.</li>
+      </ul>
+    </div>
+  </details>
+</main>
+
+<script src="../svg.js"></script>
+<script>
+(() => {
+  const NODES = {
+    S: { x: 80,  y: 130, role: 'source' },
+    A: { x: 290, y: 54,  role: 'mid' },
+    B: { x: 290, y: 206, role: 'mid' },
+    T: { x: 500, y: 130, role: 'sink' },
+  };
+
+  // 4-node classic diamond: all capacities = 10
+  const STEPS = [
+    {
+      tab: '① 원래 그래프',
+      mode: '원래 네트워크 (용량)',
+      flow: 0,
+      title: '원래 네트워크 · 각 간선의 최대 용량은 10',
+      desc: 'S(소스)에서 T(싱크)로 최대한 많은 유량을 보내려 합니다. 아직 흐르는 유량은 0입니다.',
+      edges: [
+        { u: 'S', v: 'A', label: '10', kind: 'base' },
+        { u: 'S', v: 'B', label: '10', kind: 'base' },
+        { u: 'A', v: 'B', label: '10', kind: 'base' },
+        { u: 'A', v: 'T', label: '10', kind: 'base' },
+        { u: 'B', v: 'T', label: '10', kind: 'base' },
+      ]
+    },
+    {
+      tab: '② 첫 유량 (+10)',
+      mode: '유량 네트워크 (유량 / 용량)',
+      flow: 10,
+      title: '첫 경로 S → A → B → T로 유량 10 전송',
+      desc: 'S→A, A→B, B→T가 모두 10/10으로 가득 찼습니다. 원래 방향 간선만 보면 S→T로 갈 길이 막혀 보입니다.',
+      edges: [
+        { u: 'S', v: 'A', label: '10/10', kind: 'flow' },
+        { u: 'S', v: 'B', label: '0/10',  kind: 'dim' },
+        { u: 'A', v: 'B', label: '10/10', kind: 'flow' },
+        { u: 'A', v: 'T', label: '0/10',  kind: 'dim' },
+        { u: 'B', v: 'T', label: '10/10', kind: 'flow' },
+      ]
+    },
+    {
+      tab: '③ 잔여 네트워크',
+      mode: '잔여 네트워크 (더 보낼 수 있는 양 / 취소 가능량)',
+      flow: 10,
+      title: '잔여 네트워크 구성 · 역방향 간선이 생깁니다',
+      desc: '여유가 남은 S→B, A→T는 순방향(파랑), 이미 10을 보낸 간선에는 취소용 역방향 간선(주황 점선)이 생깁니다.',
+      edges: [
+        { u: 'A', v: 'S', label: '10', kind: 'back' },
+        { u: 'S', v: 'B', label: '10', kind: 'flow' },
+        { u: 'B', v: 'A', label: '10', kind: 'back' },
+        { u: 'A', v: 'T', label: '10', kind: 'flow' },
+        { u: 'T', v: 'B', label: '10', kind: 'back' },
+      ]
+    },
+    {
+      tab: '④ 증가 경로 발견',
+      mode: '잔여 네트워크 · 병목 = min(10, 10, 10) = 10',
+      flow: 10,
+      title: '증가 경로 S → B → A → T 발견 (+10 가능!)',
+      desc: '역방향 간선 B→A를 지나면 S→T 경로가 열립니다! 경로 위 최소 잔여 용량(병목)은 10입니다.',
+      highlightNodes: ['S', 'B', 'A', 'T'],
+      edges: [
+        { u: 'A', v: 'S', label: '10', kind: 'dim' },
+        { u: 'S', v: 'B', label: '10', kind: 'aug' },
+        { u: 'B', v: 'A', label: '10 (역방향 취소)', kind: 'aug-back' },
+        { u: 'A', v: 'T', label: '10', kind: 'aug' },
+        { u: 'T', v: 'B', label: '10', kind: 'dim' },
+      ]
+    },
+    {
+      tab: '⑤ 최대 유량 (20)',
+      mode: '최종 유량 네트워크 (유량 / 용량)',
+      flow: 20,
+      title: '완료 · A→B 유량이 취소되고 최대 유량 20 달성',
+      desc: '역방향 B→A를 따라 10을 흘려 기존 A→B 유량이 0/10으로 상쇄됐고, S→A→T(10)와 S→B→T(10)로 총 20이 흐릅니다.',
+      edges: [
+        { u: 'S', v: 'A', label: '10/10', kind: 'aug' },
+        { u: 'S', v: 'B', label: '10/10', kind: 'aug' },
+        { u: 'A', v: 'B', label: '0/10 (취소됨)', kind: 'dim' },
+        { u: 'A', v: 'T', label: '10/10', kind: 'aug' },
+        { u: 'B', v: 'T', label: '10/10', kind: 'aug' },
+      ]
+    }
+  ];
+
+  const COLORS = {
+    base: '#8ea1b8',
+    dim: '#c5d1df',
+    flow: '#0066CC',
+    back: '#91601e',
+    aug: '#247251',
+    'aug-back': '#247251'
+  };
+
+  let idx = 0;
+  const $ = id => document.getElementById(id);
+
+  // Build step tabs
+  const tabsEl = $('step-tabs');
+  STEPS.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tab';
+    b.textContent = s.tab;
+    b.addEventListener('click', () => { idx = i; render(); });
+    tabsEl.append(b);
+  });
+
+  function draw(s) {
+    const svg = $('flow-svg');
+    svg.replaceChildren();
+    const defs = svgElement('defs');
+    for (const [k, color] of Object.entries(COLORS)) {
+      const m = svgElement('marker', { id: 'm-' + k, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto' });
+      m.append(svgElement('path', { d: 'M1 1 L9 5 L1 9 Z', fill: color }));
+      defs.append(m);
+    }
+    svg.append(defs);
+
+    const R = 24;
+    s.edges.forEach(e => {
+      const a = NODES[e.u], b = NODES[e.v];
+      const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy);
+      const x1 = a.x + (dx / dist) * R, y1 = a.y + (dy / dist) * R;
+      const x2 = b.x - (dx / dist) * (R + 4), y2 = b.y - (dy / dist) * (R + 4);
+      const dashed = e.kind === 'back' || e.kind === 'aug-back';
+      const strokeWidth = e.kind.startsWith('aug') ? 3.2 : e.kind === 'flow' || e.kind === 'back' ? 2.2 : 1.5;
+
+      const attrs = {
+        x1, y1, x2, y2,
+        stroke: COLORS[e.kind],
+        'stroke-width': strokeWidth,
+        'marker-end': `url(#m-${e.kind})`
+      };
+      if (dashed) attrs['stroke-dasharray'] = '6 4';
+      svg.append(svgElement('line', attrs));
+
+      // Label placement: offset cleanly from edge midpoint
+      let lx = (a.x + b.x) / 2;
+      let ly = (a.y + b.y) / 2;
+      if (e.u === 'A' && e.v === 'B') { lx += 44; }
+      else if (e.u === 'B' && e.v === 'A') { lx += 56; }
+      else if (ly < 130) { ly -= 14; }
+      else { ly += 20; }
+
+      svg.append(svgElement('text', {
+        x: lx, y: ly, 'text-anchor': 'middle',
+        fill: COLORS[e.kind],
+        'font-family': 'var(--mono)', 'font-size': 12.5,
+        'font-weight': e.kind.startsWith('aug') || e.kind === 'flow' || e.kind === 'back' ? 700 : 500
+      }, e.label));
+    });
+
+    Object.entries(NODES).forEach(([id, n]) => {
+      const hi = s.highlightNodes?.includes(id);
+      const fill = id === 'S' ? '#e6f0fa' : id === 'T' ? '#edf8f2' : hi ? '#edf8f2' : '#ffffff';
+      const stroke = id === 'S' ? '#0066CC' : id === 'T' || hi ? '#247251' : '#b9c9dd';
+      svg.append(svgElement('circle', {
+        cx: n.x, cy: n.y, r: R, fill, stroke,
+        'stroke-width': id === 'S' || id === 'T' || hi ? 2.4 : 1.5
+      }));
+      svg.append(svgElement('text', {
+        x: n.x, y: n.y + 5, 'text-anchor': 'middle',
+        'font-size': 15, 'font-weight': 700,
+        fill: id === 'S' ? '#0066CC' : id === 'T' || hi ? '#247251' : '#182638'
+      }, id));
+    });
+  }
+
+  function render() {
+    const s = STEPS[idx];
+    tabsEl.querySelectorAll('.tab').forEach((b, i) => {
+      b.classList.toggle('active', i === idx);
+      b.setAttribute('aria-selected', String(i === idx));
+    });
+    $('step-title').textContent = s.title;
+    $('step-desc').textContent = s.desc;
+    $('view-mode').textContent = s.mode;
+    $('total-flow').textContent = `총 유량: ${s.flow}`;
+    $('progress').textContent = `${idx + 1} / ${STEPS.length}`;
+    $('btn-prev').disabled = idx === 0;
+    $('btn-next').disabled = idx === STEPS.length - 1;
+    draw(s);
+  }
+
+  $('btn-reset').addEventListener('click', () => { idx = 0; render(); });
+  $('btn-prev').addEventListener('click', () => { if (idx > 0) { idx--; render(); } });
+  $('btn-next').addEventListener('click', () => { if (idx < STEPS.length - 1) { idx++; render(); } });
+
+  render();
+})();
+</script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>

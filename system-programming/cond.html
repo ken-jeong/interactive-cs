@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>pthread_cond · 조건 변수</title>
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="../operating-systems/shared.css">
+  <style>
+    .btn-group-wrap {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .row-tag {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--color-muted);
+      min-width: 66px;
+    }
+  </style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <h1>pthread_cond</h1>
+    <p class="subtitle">조건(items &gt; 0)이 맞을 때까지 뮤텍스를 풀고 대기했다가, 신호를 받으면 뮤텍스를 다시 얻어 재검사합니다.</p>
+    <p class="key-rule">wait() = 뮤텍스 해제 + 조건 대기 · 깨어난 뒤에는 반드시 while로 조건 재검사</p>
+  </header>
+
+  <section class="scene" aria-label="pthread_cond 시뮬레이터">
+    <div class="scene-head">
+      <span class="guide-line">순서: ① 소비자 잠금 → ② 조건 검사(wait) → ③ 생산자 items++ → ④ signal → ⑤ unlock → ⑥ 재검사</span>
+      <span class="counter" id="cond-counter">items: 0 / mutex: unlocked</span>
+    </div>
+
+    <div class="visual-stage">
+      <div class="queue-grid">
+        <div class="queue-box">
+          <div class="queue-label">1. 뮤텍스 소유 중</div>
+          <div class="queue" id="cond-owner"></div>
+        </div>
+        <div class="queue-box">
+          <div class="queue-label">2. 조건 대기 (cond_wait)</div>
+          <div class="queue" id="cond-waiters"></div>
+        </div>
+        <div class="queue-box">
+          <div class="queue-label">3. 뮤텍스 재획득 대기</div>
+          <div class="queue" id="cond-mutex"></div>
+        </div>
+        <div class="queue-box">
+          <div class="queue-label">4. 소비 완료</div>
+          <div class="queue" id="cond-done"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="btn-group-wrap">
+      <div class="btn-row">
+        <span class="row-tag">소비자</span>
+        <button type="button" class="btn primary" onclick="condEnter()">소비자 mutex_lock</button>
+        <button type="button" class="btn" id="btn-check" onclick="condCheck()">조건 검사 (wait / 소비)</button>
+      </div>
+      <div class="btn-row">
+        <span class="row-tag">생산자·신호</span>
+        <button type="button" class="btn" id="btn-prod" onclick="condProduce()">생산자 잠금 + items++</button>
+        <button type="button" class="btn" onclick="condWake(false)">signal()</button>
+        <button type="button" class="btn" onclick="condWake(true)">broadcast()</button>
+        <button type="button" class="btn" id="btn-unlock" onclick="condUnlock()">mutex_unlock()</button>
+      </div>
+      <div class="btn-row">
+        <span class="row-tag">기타</span>
+        <button type="button" class="btn" id="btn-spurious" onclick="condWake(false, true)">허위 깨움 체험</button>
+        <button type="button" class="btn danger" onclick="resetCond()">초기화</button>
+      </div>
+    </div>
+
+    <div class="status" id="cond-status" role="status" aria-live="polite"></div>
+  </section>
+
+  <details class="learning-detail">
+    <summary>핵심 정리와 C 코드 예시</summary>
+    <div class="detail-content">
+      <ul>
+        <li><code>pthread_cond_wait(&amp;cond, &amp;mutex)</code>는 뮤텍스를 원자적으로 해제하고 잠듭니다. 깨어나 반환할 때는 뮤텍스를 다시 획득합니다.</li>
+        <li>신호는 저장되지 않습니다. 대기자가 없을 때 보낸 <code>signal()</code>은 사라집니다.</li>
+        <li>허위 깨움(spurious wakeup)이나 다른 소비자가 먼저 소비하는 상황에 대비해 항상 <code>if</code>가 아닌 <code>while (items == 0)</code>으로 검사합니다.</li>
+      </ul>
+      <pre><code>pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
+int items = 0;
+
+/* 소비자 */
+pthread_mutex_lock(&amp;mutex);
+while (items == 0)
+    pthread_cond_wait(&amp;cond, &amp;mutex);
+items--;
+pthread_mutex_unlock(&amp;mutex);
+
+/* 생산자 */
+pthread_mutex_lock(&amp;mutex);
+items++;
+pthread_cond_signal(&amp;cond);
+pthread_mutex_unlock(&amp;mutex);</code></pre>
+      <p class="minor">참고: <a href="https://pubs.opengroup.org/onlinepubs/9799919799/functions/pthread_cond_wait.html">POSIX pthread_cond_wait()</a></p>
+    </div>
+  </details>
+</main>
+
+<script src="../operating-systems/shared.js"></script>
+<script>
+  let cv;
+
+  function renderCond() {
+    const ownerLabel = cv.owner === null ? 'unlocked' : cv.owner === 'P' ? 'P (생산자)' : 'T' + cv.owner;
+    document.getElementById('cond-counter').textContent = `items: ${cv.items} / mutex: ${ownerLabel}`;
+    renderQueue('cond-owner', typeof cv.owner === 'number' ? [cv.owner] : [], true, cv.owner === 'P' ? 'P · 생산자' : '(잠금 없음)');
+    renderQueue('cond-waiters', cv.waiters);
+    renderQueue('cond-mutex', cv.mutex);
+    renderQueue('cond-done', cv.done, true);
+
+    document.getElementById('btn-check').disabled = typeof cv.owner !== 'number';
+    document.getElementById('btn-prod').disabled = cv.owner !== null;
+    document.getElementById('btn-unlock').disabled = cv.owner === null;
+    document.getElementById('btn-spurious').disabled = cv.waiters.length === 0;
+  }
+
+  function condHandoff() {
+    cv.owner = cv.mutex.shift() ?? null;
+  }
+
+  function condEnter() {
+    const id = cv.next++;
+    if (cv.owner === null) cv.owner = id;
+    else cv.mutex.push(id);
+    setStatus('cond-status', cv.owner === id
+      ? `T${id} 뮤텍스 획득 — 이제 "조건 검사"를 눌러 items를 확인하세요.`
+      : `T${id} 뮤텍스 대기 큐에 추가되었습니다.`, cv.owner === id ? 'ok' : '');
+    renderCond();
+  }
+
+  function condCheck() {
+    if (typeof cv.owner !== 'number') return;
+    const id = cv.owner;
+    if (cv.items === 0) {
+      cv.waiters.push(id);
+      setStatus('cond-status', `T${id}: items == 0 → wait()가 뮤텍스를 풀고 조건 대기열로 이동했습니다.`, 'warn');
+    } else {
+      cv.items--;
+      cv.done.push(id);
+      setStatus('cond-status', `T${id}: items > 0 확인 → 항목 소비 후 mutex_unlock 완료!`, 'ok');
+    }
+    condHandoff();
+    renderCond();
+  }
+
+  function condProduce() {
+    if (cv.owner !== null) return;
+    cv.owner = 'P';
+    cv.items++;
+    setStatus('cond-status', '생산자 P가 뮤텍스를 잠그고 items를 1 늘렸습니다. signal() 후 mutex_unlock()을 누르세요.', 'ok');
+    renderCond();
+  }
+
+  function condWake(all, spurious = false) {
+    const woken = cv.waiters.splice(0, all ? cv.waiters.length : 1);
+    cv.mutex.push(...woken);
+    if (cv.owner === null) condHandoff();
+    setStatus('cond-status', woken.length
+      ? `${spurious ? '허위 깨움' : all ? 'broadcast' : 'signal'}: ${woken.map(id => 'T' + id).join(', ')} 깨움 → 뮤텍스를 얻은 뒤 조건을 while로 다시 검사해야 합니다.`
+      : '조건 대기자가 없습니다. 보낸 신호는 저장되지 않고 사라집니다.', woken.length ? 'info' : 'warn');
+    renderCond();
+  }
+
+  function condUnlock() {
+    if (cv.owner === null) return;
+    condHandoff();
+    setStatus('cond-status', '뮤텍스 해제 완료.' + (cv.owner === null ? '' : ` T${cv.owner}가 뮤텍스를 획득했으니 "조건 검사"를 눌러보세요.`), 'ok');
+    renderCond();
+  }
+
+  function resetCond() {
+    cv = { owner: null, items: 0, waiters: [], mutex: [], done: [], next: 1 };
+    setStatus('cond-status', '먼저 "소비자 mutex_lock" → "조건 검사" 순서로 눌러 wait 상태를 만들어 보세요.', '');
+    renderCond();
+  }
+
+  resetCond();
+</script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>

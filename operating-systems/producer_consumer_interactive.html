@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Producer &amp; Consumer · 유한 버퍼</title>
+  <link rel="stylesheet" href="../theme.css">
+  <style>
+    .stage {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 12px;
+      margin: 16px 0;
+    }
+    .col {
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--color-inset);
+      min-width: 0;
+    }
+    .col-title {
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .prod-col .col-title { color: var(--color-brand); }
+    .buf-col .col-title { color: var(--green); }
+    .cons-col .col-title { color: var(--red); }
+
+    .steps { list-style: none; margin: 0; padding: 0; font-family: var(--mono); font-size: 12px; }
+    .steps li {
+      padding: 6px 8px;
+      border-radius: 7px;
+      color: var(--color-subtle);
+      transition: background .15s, color .15s;
+    }
+    .steps li.active { background: var(--color-surface); color: var(--color-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--color-border-strong); }
+    .steps li.blocked { background: var(--amber-dim); color: var(--amber); font-weight: 600; box-shadow: inset 0 0 0 1px var(--amber-border); }
+
+    .buf-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
+    .slot {
+      height: 40px;
+      border-radius: 8px;
+      border: 1px dashed var(--color-border-strong);
+      background: var(--color-surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--color-subtle);
+    }
+    .slot.full { border-style: solid; border-color: var(--green-border); background: var(--green-dim); color: var(--green); font-weight: 700; }
+
+    .sems { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .sem {
+      padding: 8px 6px;
+      border-radius: 8px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      text-align: center;
+    }
+    .sem .name { font-family: var(--mono); font-size: 12px; color: var(--color-brand); font-weight: 700; }
+    .sem .val { font-family: var(--mono); font-size: 20px; font-weight: 700; line-height: 1.2; margin: 2px 0; }
+    .sem .desc { font-size: 11px; color: var(--color-muted); }
+
+    .status {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--color-inset);
+      border-left: 3px solid var(--color-brand);
+      font-size: 13.5px;
+    }
+    .status.block { background: var(--amber-dim); border-left-color: var(--amber); color: var(--amber); font-weight: 500; }
+
+    .log {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 220px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .log li { padding: 4px 0; border-top: 1px solid var(--color-border); display: flex; gap: 10px; }
+    .log li:first-child { border-top: 0; }
+    .log .t { color: var(--color-subtle); width: 24px; text-align: right; flex-shrink: 0; }
+    .log .p { color: var(--color-brand); }
+    .log .c { color: var(--red); }
+    .log .block { color: var(--amber); }
+
+    @media (max-width: 780px) {
+      .stage { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <h1>Producer &amp; Consumer</h1>
+    <p class="subtitle">크기 4인 유한 버퍼를 세마포어 e, s, n으로 안전하게 공유하는 과정을 한 줄씩 실행합니다.</p>
+    <p class="key-rule">e = 빈칸(4) · s = 버퍼 잠금(1) · n = 채워진 아이템(0)</p>
+  </header>
+
+  <section class="scene" aria-label="생산자 소비자 시뮬레이터">
+    <div class="lesson-toolbar">
+      <div class="controls" aria-label="실행 제어">
+        <button type="button" class="primary" id="stepProd">생산자 1단계</button>
+        <button type="button" id="stepCons">소비자 1단계</button>
+        <button type="button" id="auto" aria-pressed="false">자동 재생</button>
+        <button type="button" class="danger" id="reset">초기화</button>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="col prod-col">
+        <div class="col-title">생산자 (Producer)</div>
+        <ul class="steps" id="prodSteps">
+          <li>produce()</li>
+          <li>wait(e) // 빈칸 확보</li>
+          <li>wait(s) // 버퍼 잠금</li>
+          <li>append()</li>
+          <li>signal(s) // 잠금 해제</li>
+          <li>signal(n) // 아이템 +1</li>
+        </ul>
+      </div>
+
+      <div class="col buf-col">
+        <div class="col-title">버퍼 (크기 4) &amp; 세마포어</div>
+        <div class="buf-slots" id="bufSlots"></div>
+        <div class="sems">
+          <div class="sem"><div class="name">e</div><div class="val" id="valE">4</div><div class="desc">빈칸</div></div>
+          <div class="sem"><div class="name">s</div><div class="val" id="valS">1</div><div class="desc">잠금</div></div>
+          <div class="sem"><div class="name">n</div><div class="val" id="valN">0</div><div class="desc">아이템</div></div>
+        </div>
+      </div>
+
+      <div class="col cons-col">
+        <div class="col-title">소비자 (Consumer)</div>
+        <ul class="steps" id="consSteps">
+          <li>wait(n) // 아이템 대기</li>
+          <li>wait(s) // 버퍼 잠금</li>
+          <li>take()</li>
+          <li>signal(s) // 잠금 해제</li>
+          <li>signal(e) // 빈칸 +1</li>
+          <li>consume()</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="status" id="status" role="status" aria-live="polite">생산자 또는 소비자 버튼을 눌러 한 단계씩 진행해 보세요.</div>
+  </section>
+
+  <details class="learning-detail">
+    <summary>실행 기록 (로그)</summary>
+    <div class="detail-content">
+      <ul class="log" id="log"></ul>
+    </div>
+  </details>
+
+  <details class="learning-detail">
+    <summary>핵심 규칙 정리</summary>
+    <div class="detail-content">
+      <ul>
+        <li><code>wait(x)</code>는 <code>x &gt; 0</code>이면 1 감소하고 통과, <code>0</code>이면 스레드가 블록됩니다.</li>
+        <li>빈 버퍼(<code>n = 0</code>)에서 소비자가 <code>wait(n)</code>을 만나면 생산자가 넣을 때까지 멈춥니다.</li>
+        <li>가득 찬 버퍼(<code>e = 0</code>)에서 생산자가 <code>wait(e)</code>를 만나면 소비자가 꺼낼 때까지 멈춥니다.</li>
+        <li>반드시 <code>wait(e)</code> / <code>wait(n)</code>을 <code>wait(s)</code>보다 먼저 호출해야 교착(deadlock)을 피할 수 있습니다.</li>
+      </ul>
+    </div>
+  </details>
+</main>
+
+<script>
+(() => {
+  const SIZE = 4;
+  let e, s, n, buffer, tick, prodPC, consPC, prodBlocked, consBlocked, itemSeq, pending, took, timer = null;
+  const $ = id => document.getElementById(id);
+  const prodSteps = $('prodSteps').querySelectorAll('li');
+  const consSteps = $('consSteps').querySelectorAll('li');
+
+  function setStatus(msg, blocked = false) {
+    $('status').textContent = msg;
+    $('status').className = 'status' + (blocked ? ' block' : '');
+  }
+
+  function addLog(cls, msg) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="t">${tick}</span><span class="${cls}">${msg}</span>`;
+    $('log').append(li);
+    $('log').scrollTop = $('log').scrollHeight;
+  }
+
+  function render() {
+    $('valE').textContent = e;
+    $('valS').textContent = s;
+    $('valN').textContent = n;
+    $('bufSlots').innerHTML = Array.from({ length: SIZE }, (_, i) =>
+      `<div class="slot${i < buffer.length ? ' full' : ''}">${buffer[i] || '—'}</div>`
+    ).join('');
+    prodSteps.forEach((li, i) => { li.className = i === prodPC ? (prodBlocked ? 'blocked' : 'active') : ''; });
+    consSteps.forEach((li, i) => { li.className = i === consPC ? (consBlocked ? 'blocked' : 'active') : ''; });
+  }
+
+  function stepProducer() {
+    tick++;
+    switch (prodPC) {
+      case 0:
+        pending = 'P' + (++itemSeq);
+        setStatus(`생산자: ${pending} 생성`);
+        addLog('p', `produce() → ${pending}`);
+        prodPC = 1;
+        break;
+      case 1:
+        if (e > 0) { e--; prodBlocked = false; prodPC = 2; setStatus(`생산자: wait(e) 통과 (남은 빈칸 e=${e})`); addLog('p', `wait(e) → e=${e}`); }
+        else { prodBlocked = true; setStatus('생산자 블록! 버퍼가 가득 차 e=0입니다. 소비자가 꺼내야 합니다.', true); addLog('block', 'wait(e) 블록 (e=0)'); }
+        break;
+      case 2:
+        if (s > 0) { s--; prodBlocked = false; prodPC = 3; setStatus('생산자: wait(s)로 버퍼 잠금 획득'); addLog('p', 'wait(s) → s=0'); }
+        else { prodBlocked = true; setStatus('생산자 블록! 소비자가 버퍼 잠금(s)을 사용 중입니다.', true); addLog('block', 'wait(s) 블록 (s=0)'); }
+        break;
+      case 3:
+        buffer.push(pending);
+        setStatus(`생산자: 버퍼에 ${pending} 추가`);
+        addLog('p', `append(${pending})`);
+        prodPC = 4;
+        break;
+      case 4:
+        s++;
+        setStatus('생산자: signal(s)로 버퍼 잠금 해제');
+        addLog('p', 'signal(s) → s=1');
+        prodPC = 5;
+        break;
+      case 5:
+        n++;
+        setStatus(`생산자: signal(n) → 아이템 수 n=${n} (한 바퀴 완료)`);
+        addLog('p', `signal(n) → n=${n}`);
+        prodPC = 0;
+        break;
+    }
+    render();
+  }
+
+  function stepConsumer() {
+    tick++;
+    switch (consPC) {
+      case 0:
+        if (n > 0) { n--; consBlocked = false; consPC = 1; setStatus(`소비자: wait(n) 통과 (남은 아이템 n=${n})`); addLog('c', `wait(n) → n=${n}`); }
+        else { consBlocked = true; setStatus('소비자 블록! 버퍼가 비어 n=0입니다. 생산자가 넣어야 합니다.', true); addLog('block', 'wait(n) 블록 (n=0)'); }
+        break;
+      case 1:
+        if (s > 0) { s--; consBlocked = false; consPC = 2; setStatus('소비자: wait(s)로 버퍼 잠금 획득'); addLog('c', 'wait(s) → s=0'); }
+        else { consBlocked = true; setStatus('소비자 블록! 생산자가 버퍼 잠금(s)을 사용 중입니다.', true); addLog('block', 'wait(s) 블록 (s=0)'); }
+        break;
+      case 2:
+        took = buffer.shift();
+        setStatus(`소비자: 버퍼에서 ${took} 꺼냄`);
+        addLog('c', `take() → ${took}`);
+        consPC = 3;
+        break;
+      case 3:
+        s++;
+        setStatus('소비자: signal(s)로 버퍼 잠금 해제');
+        addLog('c', 'signal(s) → s=1');
+        consPC = 4;
+        break;
+      case 4:
+        e++;
+        setStatus(`소비자: signal(e) → 빈칸 수 e=${e}`);
+        addLog('c', `signal(e) → e=${e}`);
+        consPC = 5;
+        break;
+      case 5:
+        setStatus(`소비자: ${took} 소비 완료 (한 바퀴 완료)`);
+        addLog('c', `consume(${took})`);
+        consPC = 0;
+        break;
+    }
+    render();
+  }
+
+  function stopAuto() {
+    clearInterval(timer);
+    timer = null;
+    $('auto').textContent = '자동 재생';
+    $('auto').setAttribute('aria-pressed', 'false');
+  }
+
+  function autoTick() {
+    const pOk = prodPC === 1 ? e > 0 : prodPC === 2 ? s > 0 : true;
+    const cOk = consPC === 0 ? n > 0 : consPC === 1 ? s > 0 : true;
+    if (pOk && (!cOk || Math.random() < 0.5)) stepProducer();
+    else stepConsumer();
+  }
+
+  function reset() {
+    stopAuto();
+    e = SIZE; s = 1; n = 0;
+    buffer = [];
+    prodPC = 0; consPC = 0;
+    prodBlocked = false; consBlocked = false;
+    itemSeq = 0; tick = 0;
+    $('log').innerHTML = '';
+    setStatus('생산자 또는 소비자 버튼을 눌러 한 단계씩 진행해 보세요.');
+    render();
+  }
+
+  $('stepProd').addEventListener('click', () => { stopAuto(); stepProducer(); });
+  $('stepCons').addEventListener('click', () => { stopAuto(); stepConsumer(); });
+  $('reset').addEventListener('click', reset);
+  $('auto').addEventListener('click', () => {
+    if (timer) { stopAuto(); return; }
+    $('auto').textContent = '정지';
+    $('auto').setAttribute('aria-pressed', 'true');
+    autoTick();
+    timer = setInterval(autoTick, 700);
+  });
+
+  reset();
+})();
+</script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>

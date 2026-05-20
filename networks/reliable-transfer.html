@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RDT · 신뢰적 데이터 전송</title>
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="./transport.css">
+  <style>
+    .rdt-versions {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .rdt-ver {
+      text-align: left;
+      padding: 10px;
+      white-space: normal;
+      background: var(--color-inset);
+      border-color: var(--color-border);
+    }
+    .rdt-ver b { display: block; font-family: var(--mono); font-size: 13.5px; margin-bottom: 2px; }
+    .rdt-ver span { display: block; font-size: 11.5px; color: var(--color-muted); line-height: 1.35; }
+    .rdt-ver[aria-pressed=true] { background: var(--color-brand); border-color: var(--color-brand); color: #fff; }
+    .rdt-ver[aria-pressed=true] span { color: rgba(255,255,255,.85); }
+
+    .rdt-state-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .rdt-chip {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--color-inset);
+      font-size: 12.5px;
+    }
+    .rdt-chip span { display: block; font-size: 11px; color: var(--color-muted); margin-bottom: 2px; }
+    .rdt-chip strong { color: var(--color-ink); font-size: 13px; }
+    .rdt-outcome {
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--color-inset);
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+    .rdt-outcome[data-result=success] { background: var(--green-dim); color: var(--green); font-weight: 600; }
+    .rdt-outcome[data-result=blocked], .rdt-outcome[data-result=wrong] { background: var(--red-dim); color: var(--red); font-weight: 600; }
+
+    .rdt-trace { width: 100%; max-width: 480px; margin: 4px auto 0; }
+    .rdt-trace text { font: 12.5px var(--font-sans); fill: var(--color-ink); }
+    .rdt-trace .rail { stroke: var(--color-border-strong); stroke-dasharray: 4 5; }
+    .rdt-trace .data, .rdt-trace .ack { stroke: var(--color-brand); fill: var(--color-brand); }
+    .rdt-trace .ack line { stroke-dasharray: 6 4; }
+    .rdt-trace .retry { stroke: var(--amber); fill: var(--amber); }
+    .rdt-trace .error { stroke: var(--red); fill: var(--red); }
+    .rdt-trace .event-text { stroke: none; fill: inherit; font-size: 12px; font-weight: 600; }
+    .rdt-trace .future { opacity: .22; }
+    .rdt-trace .current { fill: var(--color-brand-soft); }
+    .rdt-trace .note { fill: var(--color-muted); font-size: 11.5px; }
+
+    @media (max-width: 680px) {
+      .rdt-versions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .rdt-ver:last-child { grid-column: 1 / -1; }
+      .rdt-state-bar { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body class="minimal-lesson">
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <nav class="topic-nav" aria-label="전송 계층 주제">
+      <a href="./udp.html">UDP</a>
+      <a href="./tcp.html">TCP</a>
+      <a href="./reliable-transfer.html" aria-current="page">RDT</a>
+      <a href="./arq.html">ARQ</a>
+    </nav>
+    <h1>RDT 1.0 ~ 3.0</h1>
+    <p class="subtitle">비트 오류와 손실에 대응하며 신뢰적 데이터 전송 프로토콜이 한 단계씩 진화하는 과정입니다.</p>
+    <p class="key-rule" id="key-rule">체크섬(오류 검출) → 순서 번호 0/1(중복 제거) → 타이머(손실 복구)</p>
+  </header>
+
+  <section class="scene" aria-label="RDT 단계별 학습">
+    <div class="rdt-versions" role="group" aria-label="RDT 버전 선택">
+      <button class="rdt-ver" type="button" data-version="1.0" aria-pressed="false"><b>1.0</b><span>완벽한 채널</span></button>
+      <button class="rdt-ver" type="button" data-version="2.0" aria-pressed="false"><b>2.0</b><span>+ 체크섬·NAK</span></button>
+      <button class="rdt-ver" type="button" data-version="2.1" aria-pressed="false"><b>2.1</b><span>+ 번호 0/1</span></button>
+      <button class="rdt-ver" type="button" data-version="2.2" aria-pressed="false"><b>2.2</b><span>NAK 제거</span></button>
+      <button class="rdt-ver" type="button" data-version="3.0" aria-pressed="true"><b>3.0</b><span>+ 타이머</span></button>
+    </div>
+
+    <div class="lesson-toolbar">
+      <div class="scenario-picker">
+        <label for="scenario">오류 상황</label>
+        <select id="scenario">
+          <option value="normal">정상 전송</option>
+          <option value="data-corrupt">데이터 손상 (비트 오류)</option>
+          <option value="ack-corrupt">ACK 손상</option>
+          <option value="data-loss">데이터 손실</option>
+          <option value="ack-loss" selected>ACK 손실</option>
+        </select>
+      </div>
+      <span id="step-count" class="step-counter" aria-live="polite"></span>
+    </div>
+
+    <div class="controls" aria-label="재생 제어">
+      <button type="button" id="reset">처음</button>
+      <button type="button" id="prev">← 이전</button>
+      <button type="button" id="play" aria-pressed="false">재생</button>
+      <button type="button" class="primary" id="next">다음 →</button>
+    </div>
+    <label for="progress" class="visually-hidden">단계 탐색</label>
+    <input id="progress" type="range" min="0" max="1" value="0" step="1">
+
+    <div class="current-explanation" aria-live="polite" aria-atomic="true">
+      <h2 id="current-title"></h2>
+      <p id="current-desc"></p>
+    </div>
+
+    <div class="rdt-state-bar">
+      <div class="rdt-chip"><span>송신자</span><strong id="sender-state"></strong></div>
+      <div class="rdt-chip"><span>수신자</span><strong id="receiver-state"></strong></div>
+      <div class="rdt-chip"><span>앱 전달 결과</span><strong id="delivery"></strong></div>
+    </div>
+
+    <div id="outcome" class="rdt-outcome"></div>
+    <svg id="trace" class="rdt-trace" role="img" aria-labelledby="trace-svg-title trace-svg-desc"></svg>
+  </section>
+
+  <details class="learning-detail">
+    <summary>단계 목록</summary>
+    <div class="detail-content">
+      <ol id="steps" aria-label="단계 목록"></ol>
+    </div>
+  </details>
+
+  <details class="learning-detail">
+    <summary>이 버전의 핵심과 RDT 원리 정리</summary>
+    <div class="detail-content">
+      <p id="takeaway" style="margin-bottom:10px;color:var(--color-ink);font-weight:500"></p>
+      <ul>
+        <li><strong>체크섬</strong>: 비트 오류를 발견해 손상된 패킷을 걸러냅니다.</li>
+        <li><strong>순서 번호 (0 / 1)</strong>: 재전송으로 같은 패킷이 와도 앱에 중복 전달하지 않습니다.</li>
+        <li><strong>타이머</strong>: 데이터나 ACK가 사라져 침묵이 이어질 때 재전송을 시작합니다.</li>
+      </ul>
+      <p class="minor" style="margin-top:10px">참고: <a href="https://www2.ic.uff.br/~michael/kr1999/3-transport/3_040-principles_rdt.htm">Kurose &amp; Ross · RDT 원리</a></p>
+    </div>
+  </details>
+</main>
+
+<script>
+(() => {
+  const protocols = {
+    '1.0': { rule: 'RDT 1.0: 완벽한 채널 가정 — 확인 응답도 재전송도 없음', takeaway: 'RDT 1.0은 오류·손실이 전혀 없다는 가정에 의존합니다. 데이터가 손상되면 검출할 방법이 없습니다.' },
+    '2.0': { rule: 'RDT 2.0: 체크섬으로 손상 검출 + ACK / NAK 응답', takeaway: '데이터 손상은 NAK로 복구하지만, ACK/NAK 자체가 손상되면 재전송 시 중복 전달 위험이 생깁니다.' },
+    '2.1': { rule: 'RDT 2.1: 순서 번호 0/1 추가로 중복 패킷 구별', takeaway: '수신자는 기대하는 번호(0 또는 1)를 기억해 중복 데이터를 버리고 ACK만 다시 보냅니다.' },
+    '2.2': { rule: 'RDT 2.2: NAK 대신 번호가 붙은 ACK만 사용', takeaway: '0번을 기다리다 손상 패킷을 받으면 직전 번호 ACK 1을 보내 NAK 역할을 대신합니다.' },
+    '3.0': { rule: 'RDT 3.0: 타이머 추가로 패킷·ACK 손실까지 복구', takeaway: 'ACK가 사라져 타임아웃으로 재전송해도 순서 번호 덕분에 앱에는 정확히 한 번만 전달됩니다.' }
+  };
+
+  function buildTrace(version, scenario) {
+    const numbered = ['2.1', '2.2', '3.0'].includes(version);
+    const timed = version === '3.0';
+    const ack = numbered && version !== '2.1' ? 'ACK 0' : 'ACK';
+    const packet = numbered ? 'DATA 0 · A' : 'DATA · A';
+    const nextReceiver = numbered ? 'DATA 1 대기' : '다음 데이터 대기';
+    const completed = { sender: numbered ? '다음 DATA 1 준비' : '다음 데이터 준비', result: 'success' };
+    let state = { sender: '데이터 A 준비', receiver: numbered ? 'DATA 0 대기' : '데이터 대기', delivered: 0, result: 'pending' };
+    const steps = [];
+    const add = (title, desc, patch = {}, visual = null) => {
+      state = { ...state, ...patch };
+      steps.push({ title, desc, visual, ...state });
+    };
+    const data = (kind = 'data', label = packet) => ({ direction: 'right', kind, label });
+    const reply = (kind = 'ack', label = ack) => ({ direction: 'left', kind, label });
+
+    add('전송 전', '송신자가 데이터 A를 보낼 준비를 마쳤습니다.');
+    add('데이터 전송', timed ? 'DATA 0을 보내고 타이머를 시작합니다.' : '데이터 A를 전송합니다.', { sender: version === '1.0' ? '전송 완료' : `${ack} 대기` });
+
+    if (scenario === 'data-loss') {
+      add('데이터 손실', '전송 중 패킷이 사라졌습니다. 수신자는 아무것도 받지 못했습니다.', {}, data('error', '× DATA 손실'));
+    } else if (scenario === 'data-corrupt') {
+      add('데이터 손상', version === '1.0' ? '체크섬이 없어 손상된 A′가 앱에 그대로 전달됩니다.' : '체크섬 오류를 발견해 손상 패킷을 폐기합니다.', version === '1.0' ? { delivered: 1, receiver: '손상 A′ 전달', result: 'wrong' } : {}, data('error', 'DATA · 비트 오류'));
+    } else {
+      add('데이터 수신 · 앱 전달', '데이터 A를 정상 수신해 앱에 1회 전달합니다.', { delivered: 1, receiver: nextReceiver }, data());
+    }
+
+    if (version === '1.0') {
+      if (scenario === 'data-loss') add('복구 불가', '타이머도 ACK도 없어 손실을 알 수 없습니다.', { result: 'blocked' });
+      else if (scenario !== 'data-corrupt') add('확인 없이 완료', 'RDT 1.0은 ACK가 없으므로 바로 끝납니다.', { result: 'success' });
+      return steps;
+    }
+
+    if (scenario === 'data-corrupt') {
+      const neg = version === '2.0' || version === '2.1' ? 'NAK' : 'ACK 1';
+      add(`${neg} 수신 · 재전송`, neg === 'NAK' ? '수신자가 NAK를 보내 재전송을 요청합니다.' : '직전 번호 ACK 1을 받아 번호 불일치로 재전송합니다.', {}, reply('ack', neg));
+    } else if (scenario !== 'data-loss') {
+      if (scenario === 'ack-loss') {
+        add('ACK 손실', '앱에는 A가 전달됐지만 ACK가 중간에 사라졌습니다.', {}, reply('error', `× ${ack} 손실`));
+      } else if (scenario === 'ack-corrupt') {
+        add('ACK 손상', 'ACK가 깨져 송신자가 성공 여부를 알 수 없습니다.', {}, reply('error', `${ack} · 비트 오류`));
+        if (version === '2.0') {
+          add('판단 불가 (한계)', '순서 번호가 없어 재전송하면 중복 전달 위험이 생깁니다.', { result: 'blocked', sender: 'ACK/NAK 판별 불가' });
+          return steps;
+        }
+        if (timed) add('손상 ACK 무시', 'RDT 3.0은 깨진 ACK를 무시하고 타임아웃을 기다립니다.');
+      } else {
+        add(`${ack} 수신 · 완료`, '정상 ACK를 받아 전송을 마칩니다.', completed, reply());
+        return steps;
+      }
+    }
+
+    if (!timed && (scenario === 'data-loss' || scenario === 'ack-loss')) {
+      add('무한 대기 (한계)', '타이머가 없어 손실 상황에서 재전송을 시작하지 못합니다.', { result: 'blocked' });
+      return steps;
+    }
+
+    if (timed && scenario !== 'data-corrupt') {
+      add('타임아웃 발생', '제한 시간 안에 ACK 0이 오지 않아 DATA 0을 재전송합니다.', {}, { direction: 'note', kind: 'retry', label: 'TIMEOUT → 재전송' });
+    }
+    add('같은 데이터 재전송', numbered ? '같은 순서 번호 0으로 A를 다시 보냅니다.' : '데이터 A를 다시 보냅니다.', {}, data('retry'));
+    const dup = state.delivered === 1;
+    add(dup ? '중복 폐기 · ACK만 재전송' : '정상 수신 · 앱 전달', dup ? '이미 받은 0번이므로 앱에 중복 전달하지 않고 ACK만 다시 보냅니다.' : '재전송된 A가 정상 도착해 앱에 전달됩니다.', { delivered: 1, receiver: nextReceiver });
+    add(`${ack} 수신 · 전송 완료`, '정상 ACK를 받아 완료했습니다. 앱에는 A가 정확히 1회 전달되었습니다.', completed, reply());
+    return steps;
+  }
+
+  const $ = id => document.getElementById(id);
+  let version = '3.0', scenario = 'ack-loss', index = 0, history = [], playback = null;
+
+  function stop() {
+    clearInterval(playback);
+    playback = null;
+    $('play').textContent = '재생';
+    $('play').setAttribute('aria-pressed', 'false');
+  }
+
+  function selectTrace() {
+    stop();
+    index = 0;
+    history = buildTrace(version, scenario);
+    $('key-rule').textContent = protocols[version].rule;
+    $('takeaway').textContent = protocols[version].takeaway;
+    document.querySelectorAll('[data-version]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.version === version)));
+    $('progress').max = history.length - 1;
+    $('steps').innerHTML = history.map((s, i) => `<li><button type="button" data-step="${i}">${s.title}</button></li>`).join('');
+    render();
+  }
+
+  function render() {
+    const s = history[index];
+    $('current-title').textContent = s.title;
+    $('current-desc').textContent = s.desc;
+    $('sender-state').textContent = s.sender;
+    $('receiver-state').textContent = s.receiver;
+    $('delivery').textContent = s.result === 'wrong' ? 'A′ (손상됨)' : `A · ${s.delivered}회`;
+    $('outcome').dataset.result = s.result;
+    $('outcome').textContent = {
+      pending: '진행 중 · 다음 →를 눌러 송수신 변화를 확인하세요.',
+      success: '성공 · 앱에 A가 정확히 한 번 전달되었습니다.',
+      blocked: '한계 도달 · 이 버전은 선택한 오류/손실을 복구하지 못합니다.',
+      wrong: '실패 · 손상된 데이터가 앱에 전달되었습니다.'
+    }[s.result];
+    $('prev').disabled = index === 0;
+    $('next').disabled = index === history.length - 1;
+    $('step-count').textContent = `${index + 1} / ${history.length}`;
+    $('progress').value = index;
+    $('steps').querySelectorAll('li').forEach((li, i) => {
+      if (i === index) li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
+    });
+    drawTrace();
+  }
+
+  function drawTrace() {
+    const height = 84 + (history.length - 1) * 52;
+    let svg = `<title id="trace-svg-title">RDT ${version} 시간선</title><desc id="trace-svg-desc">${history[index].title}</desc>` +
+      `<text x="76" y="22" text-anchor="middle" font-weight="600">송신자</text><text x="364" y="22" text-anchor="middle" font-weight="600">수신자</text>` +
+      `<line class="rail" x1="76" y1="36" x2="76" y2="${height - 12}"/><line class="rail" x1="364" y1="36" x2="364" y2="${height - 12}"/>`;
+    for (let i = 1; i < history.length; i++) {
+      const s = history[i], y = 56 + (i - 1) * 52, v = s.visual;
+      if (i === index) svg += `<rect class="current" x="8" y="${y - 14}" width="424" height="48" rx="10"/>`;
+      svg += `<g${i > index ? ' class="future"' : ''}>`;
+      if (!v || v.direction === 'note') {
+        svg += `<text x="220" y="${y + 13}" text-anchor="middle" class="note">${v ? v.label : s.title}</text>`;
+      } else {
+        const left = v.direction === 'left', lost = v.label.includes('×');
+        const x1 = left ? 364 : 76, x2 = lost ? 220 : left ? 76 : 364;
+        svg += `<g class="${v.kind}"><line x1="${x1}" y1="${y}" x2="${x2}" y2="${y + 24}" stroke-width="2"/>`;
+        if (lost) svg += `<path d="M213 ${y + 17}l14 14m0 -14l-14 14" fill="none" stroke-width="2"/>`;
+        else svg += `<path d="M${x2 + (left ? 9 : -9)} ${y + 16}L${x2} ${y + 24}L${x2 + (left ? 11 : -11)} ${y + 27}" fill="none" stroke-width="2"/>`;
+        svg += `<text class="event-text" x="220" y="${y - 2}" text-anchor="middle">${v.label}</text></g>`;
+      }
+      svg += '</g>';
+    }
+    $('trace').setAttribute('viewBox', `0 0 440 ${height}`);
+    $('trace').innerHTML = svg;
+  }
+
+  function goTo(n) {
+    stop();
+    index = Math.max(0, Math.min(n, history.length - 1));
+    render();
+  }
+
+  document.querySelectorAll('[data-version]').forEach(b => b.addEventListener('click', () => { version = b.dataset.version; selectTrace(); }));
+  $('scenario').addEventListener('change', e => { scenario = e.target.value; selectTrace(); });
+  $('next').addEventListener('click', () => goTo(index + 1));
+  $('prev').addEventListener('click', () => goTo(index - 1));
+  $('reset').addEventListener('click', () => goTo(0));
+  $('progress').addEventListener('input', e => goTo(Number(e.target.value)));
+  $('steps').addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) goTo(Number(b.dataset.step)); });
+  $('play').addEventListener('click', () => {
+    if (playback) { stop(); return; }
+    if (index === history.length - 1) index = 0;
+    $('play').textContent = '정지';
+    $('play').setAttribute('aria-pressed', 'true');
+    render();
+    playback = setInterval(() => { index++; if (index === history.length - 1) stop(); render(); }, 1500);
+  });
+
+  selectTrace();
+})();
+</script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>

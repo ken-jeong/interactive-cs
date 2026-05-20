@@ -1,0 +1,164 @@
+/* Shared visual primitives for OS & System Programming concurrency visualizations */
+.page { max-width: 780px; }
+
+.scene-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.counter {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--color-brand);
+  background: var(--color-brand-soft);
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+.guide-line {
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+/* Visual stage for lock/event/semaphore objects */
+.visual-stage {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.resources {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 18px 12px;
+  background: var(--color-inset);
+  border-radius: 12px;
+}
+.resource {
+  width: 112px;
+  min-height: 98px;
+  padding: 12px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  position: relative;
+  transition: background .2s, border-color .2s;
+}
+.resource.event-box { width: 176px; }
+.resource svg { width: 26px; height: 26px; color: var(--color-subtle); }
+.resource-label { font-family: var(--mono); font-size: 11px; color: var(--color-muted); }
+.resource-state { font-family: var(--mono); font-size: 11px; color: var(--color-subtle); }
+
+.resource.occupied-r { background: var(--red-dim); border-color: var(--red-border); }
+.resource.occupied-r svg, .resource.occupied-r .resource-label { color: var(--red); font-weight: 600; }
+
+.resource.occupied-g { background: var(--green-dim); border-color: var(--green-border); }
+.resource.occupied-g svg, .resource.occupied-g .resource-label { color: var(--green); font-weight: 600; }
+
+.resource.signaled-b { background: var(--color-brand-soft); border-color: var(--color-brand); }
+.resource.signaled-b svg, .resource.signaled-b .resource-label, .resource.signaled-b .resource-state { color: var(--color-brand); font-weight: 600; }
+
+.person-badge {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff;
+  border: 2px solid var(--color-surface);
+}
+.badge-count {
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--red);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 2px solid var(--color-surface);
+  white-space: nowrap;
+}
+
+/* Queues */
+.queue-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.queue-box {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--color-inset);
+  min-width: 0;
+}
+.queue-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+  margin-bottom: 8px;
+}
+.queue {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-height: 28px;
+}
+.queue-empty { font-size: 12px; color: var(--color-subtle); font-family: var(--mono); }
+
+.person-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  opacity: 0.78;
+}
+.person-pill.done { opacity: 1; }
+
+/* Controls & live status */
+.controls { margin-bottom: 14px; }
+.status {
+  background: var(--color-inset);
+  padding: 12px 14px;
+  border-radius: 10px;
+  border-left: 3px solid var(--color-border-strong);
+  font-size: 13.5px;
+  color: var(--color-ink);
+  min-height: 44px;
+  line-height: 1.55;
+}
+.status.ok { color: var(--green); background: var(--green-dim); border-left-color: var(--green); }
+.status.warn { color: var(--red); background: var(--red-dim); border-left-color: var(--red); }
+.status.info { color: var(--color-brand); background: var(--color-brand-soft); border-left-color: var(--color-brand); }
+
+.action-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 600px) {
+  .queue-grid { grid-template-columns: minmax(0, 1fr); }
+}

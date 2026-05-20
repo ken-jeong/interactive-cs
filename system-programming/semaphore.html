@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>sem · POSIX 세마포어</title>
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="../operating-systems/shared.css">
+</head>
+<body>
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <h1>POSIX Semaphore (sem)</h1>
+    <p class="subtitle">초기 카운트 3으로 최대 3개 스레드의 동시 진입을 허용하고, 초과 요청은 대기시킵니다.</p>
+    <p class="key-rule">sem_wait()는 카운트 −1 (0이면 대기) · sem_post()는 소유권 없이 +1</p>
+  </header>
+
+  <section class="scene" aria-label="POSIX 세마포어 시뮬레이터">
+    <div class="scene-head">
+      <span class="guide-line">추천 순서: sem_wait() 4번 → sem_post()로 대기자 깨우기</span>
+      <span class="counter" id="sem-counter">count: 3 / 3</span>
+    </div>
+
+    <div class="visual-stage">
+      <div class="resources" id="sem-resources">
+        <div class="resource" data-slot="0">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>
+          </svg>
+          <div class="resource-label">slot 1</div>
+        </div>
+        <div class="resource" data-slot="1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>
+          </svg>
+          <div class="resource-label">slot 2</div>
+        </div>
+        <div class="resource" data-slot="2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>
+          </svg>
+          <div class="resource-label">slot 3</div>
+        </div>
+      </div>
+
+      <div class="queue-box">
+        <div class="queue-label">대기 스레드 (waiting)</div>
+        <div class="queue" id="sem-queue"><span class="queue-empty">(비어 있음)</span></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button type="button" class="btn primary" onclick="semWait()">sem_wait() 획득</button>
+      <button type="button" class="btn" id="sem-btn-post" onclick="semRelease()">sem_post() 반환</button>
+      <button type="button" class="btn danger" onclick="resetSem()">초기화</button>
+    </div>
+
+    <div class="status" id="sem-status" role="status" aria-live="polite">sem_wait()를 눌러 3개 슬롯을 차례로 점유해 보세요.</div>
+  </section>
+
+  <details class="learning-detail">
+    <summary>핵심 정리와 C 코드 예시</summary>
+    <div class="detail-content">
+      <ul>
+        <li><code>sem_wait()</code>: 카운트가 양수면 1 줄이고 통과, 0이면 대기합니다.</li>
+        <li><code>sem_post()</code>: 뮤텍스와 달리 <strong>소유권 검사가 없어</strong> 다른 스레드도 호출해 카운트를 늘릴 수 있습니다.</li>
+        <li>이 예제는 자원 풀(초기값 3)로 제한해 표시하지만, 실제 <code>sem_post()</code>는 초기값 이상(<code>SEM_VALUE_MAX</code>)으로도 증가할 수 있습니다.</li>
+      </ul>
+      <pre><code>sem_t sem;
+sem_init(&amp;sem, 0, 3); /* pshared=0: 같은 프로세스 내 스레드 공유 */
+
+while (sem_wait(&amp;sem) == -1) {
+    if (errno != EINTR) return NULL;
+}
+/* 자원 사용 */
+sem_post(&amp;sem);
+
+sem_destroy(&amp;sem);</code></pre>
+      <p class="minor">참고: <a href="https://pubs.opengroup.org/onlinepubs/9799919799.2024edition/functions/sem_init.html">POSIX sem_init()</a></p>
+    </div>
+  </details>
+</main>
+
+<script src="../operating-systems/shared.js"></script>
+<script>
+  let sm;
+
+  function renderSem() {
+    document.querySelectorAll('#sem-resources .resource').forEach((r, i) => {
+      r.querySelectorAll('.person-badge').forEach(e => e.remove());
+      r.classList.toggle('occupied-g', sm.slots[i] !== null);
+      if (sm.slots[i] !== null) r.appendChild(makeBadge(sm.slots[i]));
+    });
+    const avail = sm.slots.filter(s => s === null).length;
+    document.getElementById('sem-counter').textContent = `count: ${avail} / 3`;
+    document.getElementById('sem-btn-post').disabled = avail === 3;
+    renderQueue('sem-queue', sm.queue);
+  }
+
+  function semWait() {
+    const id = sm.next++;
+    const fi = sm.slots.indexOf(null);
+    if (fi !== -1) {
+      sm.slots[fi] = id;
+      setStatus('sem-status', `T${id} sem_wait() 성공 → slot ${fi + 1} 점유 (카운트 −1)`, 'ok');
+    } else {
+      sm.queue.push(id);
+      setStatus('sem-status', `T${id} 대기 — 카운트가 0이라 sem_wait()에서 블록되었습니다.`, 'warn');
+    }
+    renderSem();
+  }
+
+  function semRelease() {
+    const oi = sm.slots.findIndex(s => s !== null);
+    if (oi === -1) return;
+    const prev = sm.slots[oi];
+    const next = sm.queue.shift() ?? null;
+    sm.slots[oi] = next;
+    setStatus('sem-status', next !== null
+      ? `sem_post() → slot ${oi + 1}이 비자 대기하던 T${next}가 즉시 획득했습니다.`
+      : `sem_post() → slot ${oi + 1} (T${prev}) 반환, 카운트가 1 증가했습니다.`, 'ok');
+    renderSem();
+  }
+
+  function resetSem() {
+    sm = { slots: [null, null, null], queue: [], next: 1 };
+    setStatus('sem-status', 'sem_wait()를 눌러 3개 슬롯을 차례로 점유해 보세요.', '');
+    renderSem();
+  }
+
+  resetSem();
+</script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>

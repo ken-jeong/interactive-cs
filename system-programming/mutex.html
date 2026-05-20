@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>pthread_mutex · 상호 배제와 재귀 잠금</title>
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="../operating-systems/shared.css">
+</head>
+<body>
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <h1>pthread_mutex</h1>
+    <p class="subtitle">한 번에 스레드 하나만 잠금을 소유하며, 재귀 뮤텍스 설정 시 소유 스레드는 재잠금할 수 있습니다.</p>
+    <p class="key-rule">잠근 소유 스레드가 잠근 횟수(depth)만큼 unlock해야 해제됩니다.</p>
+  </header>
+
+  <section class="scene" aria-label="pthread_mutex 시뮬레이터">
+    <div class="scene-head">
+      <span class="guide-line">추천 순서: lock 두 번 → 재잠금 → unlock 반복</span>
+      <span class="counter" id="mtx-counter">state: unlocked</span>
+    </div>
+
+    <div class="visual-stage">
+      <div class="resources">
+        <div class="resource" id="mtx-resource">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="10" rx="2"/>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+          </svg>
+          <div class="resource-label">pthread mutex</div>
+        </div>
+      </div>
+
+      <div class="queue-box">
+        <div class="queue-label">대기 스레드 (waiting)</div>
+        <div class="queue" id="mtx-queue"><span class="queue-empty">(비어 있음)</span></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button type="button" class="btn primary" onclick="mtxWait()">mutex_lock()</button>
+      <button type="button" class="btn" id="mtx-btn-reenter" onclick="mtxRewait()">소유 스레드 재잠금</button>
+      <button type="button" class="btn" id="mtx-btn-leave" onclick="mtxRelease()">mutex_unlock()</button>
+      <button type="button" class="btn danger" onclick="resetMtx()">초기화</button>
+    </div>
+
+    <div class="status" id="mtx-status" role="status" aria-live="polite">mutex_lock()을 눌러 첫 스레드가 뮤텍스를 획득하게 해보세요.</div>
+  </section>
+
+  <details class="learning-detail">
+    <summary>핵심 정리와 C 코드 예시</summary>
+    <div class="detail-content">
+      <ul>
+        <li>소유권이 있어 <code>pthread_mutex_lock()</code>으로 잠근 스레드만 <code>pthread_mutex_unlock()</code>으로 해제해야 합니다.</li>
+        <li><code>PTHREAD_MUTEX_RECURSIVE</code>를 지정해야 같은 스레드의 재잠금이 허용됩니다. 기본(<code>NORMAL</code>)은 재잠금 시 교착됩니다.</li>
+        <li>대기 큐는 설명용 FIFO 표시이며 실제 획득 순서는 스케줄러에 따라 달라집니다.</li>
+      </ul>
+      <pre><code>pthread_mutex_t mutex;
+pthread_mutexattr_t attr;
+pthread_mutexattr_init(&amp;attr);
+pthread_mutexattr_settype(&amp;attr, PTHREAD_MUTEX_RECURSIVE);
+pthread_mutex_init(&amp;mutex, &amp;attr);
+pthread_mutexattr_destroy(&amp;attr);
+
+pthread_mutex_lock(&amp;mutex);
+/* 임계 영역: 재잠금한 횟수만큼 unlock 필요 */
+pthread_mutex_unlock(&amp;mutex);
+
+pthread_mutex_destroy(&amp;mutex);</code></pre>
+      <p class="minor">참고: <a href="https://pubs.opengroup.org/onlinepubs/9799919799/functions/pthread_mutex_lock.html">POSIX pthread_mutex_lock()</a></p>
+    </div>
+  </details>
+</main>
+
+<script src="../operating-systems/shared.js"></script>
+<script>
+  const { enter: mtxWait, reenter: mtxRewait, leave: mtxRelease, reset: resetMtx } = createRecursiveLock('mtx', {
+    counter: (holder, depth) => holder ? `owner: T${holder} (depth ${depth})` : 'state: unlocked',
+    enter: id => `T${id} mutex_lock() 성공 — 뮤텍스가 잠겼습니다.`,
+    queued: (id, holder) => `T${id} 대기 — T${holder}가 뮤텍스를 소유 중입니다.`,
+    noReenter: '아직 뮤텍스를 소유한 스레드가 없습니다.',
+    reenter: (holder, depth) => `소유 스레드 T${holder} 재잠금 — depth ${depth} (해제도 ${depth}번 필요)`,
+    noOwner: '소유 중인 스레드가 없습니다.',
+    partial: (holder, depth) => `T${holder} 1회 unlock — 남은 depth ${depth}, 아직 잠금 상태입니다.`,
+    transfer: (prev, holder) => `T${prev} 마지막 unlock → 대기하던 T${holder}가 소유권을 얻었습니다.`,
+    free: prev => `T${prev} 마지막 unlock — 뮤텍스가 열렸습니다.`,
+    initial: 'mutex_lock()을 눌러 첫 스레드가 뮤텍스를 획득하게 해보세요.'
+  });
+</script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>

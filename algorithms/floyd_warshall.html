@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Floyd-Warshall · 최단 경로</title>
+  <link rel="stylesheet" href="../theme.css">
+  <style>
+    .fw-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 20px;
+      align-items: center;
+    }
+    .fw-panel {
+      padding: 16px;
+      border-radius: 12px;
+      background: var(--color-inset);
+      min-width: 0;
+    }
+    .fw-panel h3 {
+      font-size: 13px;
+      color: var(--color-muted);
+      margin-bottom: 12px;
+    }
+    #graph-svg { width: 100%; max-width: 340px; margin: 0 auto; }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-family: var(--mono);
+      font-size: 14px;
+      background: var(--color-surface);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    th, td {
+      height: 44px;
+      text-align: center;
+      border: 1px solid var(--color-border);
+      transition: background .2s, color .2s;
+    }
+    th { background: var(--color-inset); color: var(--color-muted); font-size: 12px; font-weight: 600; }
+    td.self { color: var(--color-subtle); }
+    td.via { background: var(--amber-dim); color: var(--amber); font-weight: 600; }
+    td.updated { background: var(--green-dim); color: var(--green); font-weight: 700; }
+    td.kept { background: var(--color-brand-soft); color: var(--color-brand); font-weight: 600; }
+    .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .fw-legend { margin-top: 14px; }
+    .formula-box {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--color-inset);
+      font-family: var(--mono);
+      font-size: 13.5px;
+      color: var(--color-brand);
+      margin-bottom: 12px;
+    }
+    @media (max-width: 720px) {
+      .fw-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <h1>Floyd-Warshall</h1>
+    <p class="subtitle">경유 노드 K를 하나씩 허용하며 모든 정점 쌍의 최단 거리를 갱신합니다.</p>
+    <p class="key-rule">dist[i][j] = min(dist[i][j], dist[i][k] + dist[k][j])</p>
+  </header>
+
+  <section class="scene" aria-label="단계별 시각화">
+    <div class="lesson-toolbar">
+      <div class="controls" aria-label="재생 제어">
+        <button type="button" id="btn-reset">처음</button>
+        <button type="button" id="btn-prev">← 이전</button>
+        <button type="button" id="btn-play" aria-pressed="false">재생</button>
+        <button type="button" id="btn-next" class="primary">다음 →</button>
+      </div>
+      <span class="step-counter" id="progress" aria-live="polite"></span>
+    </div>
+    <label for="slider" class="visually-hidden">단계 탐색</label>
+    <input type="range" id="slider" min="0" max="1" value="0" step="1">
+
+    <div class="current-explanation" aria-live="polite" aria-atomic="true">
+      <h2 id="step-title"></h2>
+      <p id="step-desc"></p>
+    </div>
+
+    <div class="fw-grid">
+      <div class="fw-panel">
+        <h3>그래프</h3>
+        <svg id="graph-svg" viewBox="0 0 340 210" role="img" aria-label="Floyd-Warshall 방향 그래프"></svg>
+      </div>
+      <div class="fw-panel">
+        <h3>거리 행렬 dist[i][j]</h3>
+        <table id="dist-table"></table>
+      </div>
+    </div>
+
+    <div class="legend fw-legend" aria-label="범례">
+      <span class="legend-item"><span class="dot" style="background:var(--amber)"></span>경유 경로 (i→k, k→j)</span>
+      <span class="legend-item"><span class="dot" style="background:var(--green)"></span>더 짧아져 갱신</span>
+      <span class="legend-item"><span class="dot" style="background:var(--color-brand)"></span>기존 거리 유지</span>
+    </div>
+  </section>
+
+  <details class="learning-detail">
+    <summary>초기 거리 행렬 비교</summary>
+    <div class="detail-content">
+      <p class="minor" style="margin-bottom:10px">경유지를 거치지 않고 직접 연결된 간선만 반영한 시작 상태입니다.</p>
+      <table id="init-table" style="max-width:340px"></table>
+    </div>
+  </details>
+
+  <details class="learning-detail">
+    <summary>핵심 원리 정리</summary>
+    <div class="detail-content">
+      <div class="formula-box">dist[i][j] = min(dist[i][j], dist[i][k] + dist[k][j])</div>
+      <ul>
+        <li>바깥 반복문이 경유지 <code>k = 1..V</code>를 순서대로 허용합니다.</li>
+        <li>도달할 수 없는 조합(<code>∞</code>)과 자기 자신(<code>i == j</code>)은 거리 변화가 없어 핵심 비교 단계만 추려 보여 줍니다.</li>
+        <li>음수 가중치 간선(<code>4 → 3 : -4</code>)이 있어도 음수 사이클만 없으면 정확히 최단 거리를 구합니다.</li>
+        <li>시간 복잡도는 <code>O(V³)</code>, 공간 복잡도는 <code>O(V²)</code>입니다.</li>
+      </ul>
+    </div>
+  </details>
+</main>
+
+<script src="../svg.js"></script>
+<script>
+(() => {
+  const INF = Infinity;
+  const NODES = [
+    { id: 0, x: 64,  y: 78,  label: '1' },
+    { id: 1, x: 180, y: 40,  label: '2' },
+    { id: 2, x: 282, y: 112, label: '3' },
+    { id: 3, x: 108, y: 170, label: '4' },
+  ];
+  const EDGES = [
+    { u: 0, v: 1, w: 3,  lx: 118, ly: 44 },
+    { u: 0, v: 3, w: 6,  lx: 70,  ly: 132 },
+    { u: 1, v: 2, w: 2,  lx: 242, ly: 64 },
+    { u: 1, v: 3, w: 4,  lx: 158, ly: 114 },
+    { u: 3, v: 2, w: -4, lx: 204, ly: 158 },
+  ];
+
+  const initDist = Array.from({ length: 4 }, (_, i) =>
+    Array.from({ length: 4 }, (_, j) => (i === j ? 0 : INF))
+  );
+  EDGES.forEach(e => { initDist[e.u][e.v] = e.w; });
+
+  const copy = m => m.map(r => r.slice());
+  const fmt = v => (v === INF ? '∞' : String(v));
+
+  // Build concise, meaningful steps (skip trivial self/unreachable checks)
+  function buildSteps() {
+    const d = copy(initDist);
+    const list = [{
+      title: '초기 상태 · 직접 간선만 반영',
+      desc: '아직 경유 노드를 허용하지 않았습니다. 다음 →를 눌러 K = 1부터 차례대로 확인하세요.',
+      mat: copy(d), k: -1, i: -1, j: -1
+    }];
+
+    for (let k = 0; k < 4; k++) {
+      let checked = 0;
+      for (let i = 0; i < 4; i++) {
+        if (i === k || d[i][k] === INF) continue;
+        for (let j = 0; j < 4; j++) {
+          if (j === k || i === j || d[k][j] === INF) continue;
+          checked++;
+          const oldVal = d[i][j];
+          const viaVal = d[i][k] + d[k][j];
+          const improved = viaVal < oldVal;
+          if (improved) d[i][j] = viaVal;
+          list.push({
+            title: `K = ${k + 1} 경유 · ${i + 1} → ${j + 1} ${improved ? '거리 단축!' : '기존 유지'}`,
+            desc: improved
+              ? `${i + 1}→${k + 1}(${d[i][k]}) + ${k + 1}→${j + 1}(${d[k][j]}) = ${viaVal} < 기존 ${fmt(oldVal)} → dist[${i + 1}][${j + 1}]을 ${viaVal}로 갱신합니다.`
+              : `${i + 1}→${k + 1}(${d[i][k]}) + ${k + 1}→${j + 1}(${d[k][j]}) = ${viaVal} ≥ 기존 ${fmt(oldVal)} → 더 짧지 않아 기존 값을 유지합니다.`,
+            mat: copy(d), k, i, j, improved, oldVal, viaVal
+          });
+        }
+      }
+      if (checked === 0) {
+        list.push({
+          title: `K = ${k + 1} 경유 · 가능한 경로 없음`,
+          desc: `노드 ${k + 1}을 거쳐 다른 두 노드를 잇는 경로가 없어 행렬이 그대로 유지됩니다.`,
+          mat: copy(d), k, i: -1, j: -1
+        });
+      }
+    }
+
+    list.push({
+      title: '완료 · 모든 쌍 최단 거리 계산 끝',
+      desc: 'K = 1~4를 모두 확인했습니다. 음수 간선(4→3)을 거쳐 1→3이 5에서 2로, 2→3이 2에서 0으로 단축되었습니다.',
+      mat: copy(d), k: -1, i: -1, j: -1, done: true
+    });
+    return list;
+  }
+
+  const steps = buildSteps();
+  let idx = 0, timer = null;
+  const $ = id => document.getElementById(id);
+
+  function drawGraph(s) {
+    const svg = $('graph-svg');
+    svg.replaceChildren();
+    const defs = svgElement('defs');
+    for (const [id, color] of [['arr', '#9fb0c6'], ['arr-via', '#91601e']]) {
+      const m = svgElement('marker', { id, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto' });
+      m.append(svgElement('path', { d: 'M1 1 L9 5 L1 9 Z', fill: color }));
+      defs.append(m);
+    }
+    svg.append(defs);
+
+    const R = 21;
+    EDGES.forEach(e => {
+      const a = NODES[e.u], b = NODES[e.v];
+      const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy);
+      const x1 = a.x + (dx / dist) * R, y1 = a.y + (dy / dist) * R;
+      const x2 = b.x - (dx / dist) * (R + 4), y2 = b.y - (dy / dist) * (R + 4);
+      const isVia = s.i >= 0 && ((e.u === s.i && e.v === s.k) || (e.u === s.k && e.v === s.j));
+      svg.append(svgElement('line', {
+        x1, y1, x2, y2,
+        stroke: isVia ? '#91601e' : '#9fb0c6',
+        'stroke-width': isVia ? 2.6 : 1.6,
+        'marker-end': `url(#${isVia ? 'arr-via' : 'arr'})`
+      }));
+      svg.append(svgElement('text', {
+        x: e.lx, y: e.ly, 'text-anchor': 'middle',
+        fill: isVia ? '#91601e' : '#52647b',
+        'font-family': 'var(--mono)', 'font-size': 12.5, 'font-weight': isVia ? 700 : 500
+      }, String(e.w)));
+    });
+
+    NODES.forEach(n => {
+      const isK = n.id === s.k;
+      const isI = n.id === s.i;
+      const isJ = n.id === s.j;
+      const fill = isK ? '#fdf6ea' : isI ? '#e6f0fa' : isJ ? (s.improved ? '#edf8f2' : '#e6f0fa') : '#ffffff';
+      const stroke = isK ? '#91601e' : isI ? '#0066CC' : isJ ? (s.improved ? '#247251' : '#0066CC') : '#b9c9dd';
+      svg.append(svgElement('circle', {
+        cx: n.x, cy: n.y, r: R, fill, stroke,
+        'stroke-width': isK || isI || isJ ? 2.4 : 1.5
+      }));
+      svg.append(svgElement('text', {
+        x: n.x, y: n.y + 5, 'text-anchor': 'middle',
+        fill: '#182638', 'font-size': 14, 'font-weight': 600
+      }, n.label));
+      if (isK) {
+        svg.append(svgElement('text', {
+          x: n.x, y: n.y - 26, 'text-anchor': 'middle',
+          fill: '#91601e', 'font-family': 'var(--mono)', 'font-size': 11, 'font-weight': 700
+        }, 'K'));
+      }
+    });
+  }
+
+  function renderTable(elId, mat, s) {
+    let html = '<tr><th></th>' + [1, 2, 3, 4].map(n => `<th>${n}</th>`).join('') + '</tr>';
+    for (let i = 0; i < 4; i++) {
+      html += `<tr><th>${i + 1}</th>`;
+      for (let j = 0; j < 4; j++) {
+        let cls = i === j ? 'self' : '';
+        let text = fmt(mat[i][j]);
+        if (s && s.i >= 0) {
+          if (i === s.i && j === s.j) {
+            cls = s.improved ? 'updated' : 'kept';
+            if (s.improved) text = `${fmt(s.oldVal)}→${s.viaVal}`;
+          } else if ((i === s.i && j === s.k) || (i === s.k && j === s.j)) {
+            cls = 'via';
+          }
+        }
+        html += `<td class="${cls}">${text}</td>`;
+      }
+      html += '</tr>';
+    }
+    $(elId).innerHTML = html;
+  }
+
+  function stop() {
+    clearInterval(timer);
+    timer = null;
+    $('btn-play').textContent = '재생';
+    $('btn-play').setAttribute('aria-pressed', 'false');
+  }
+
+  function render() {
+    const s = steps[idx];
+    $('step-title').textContent = s.title;
+    $('step-desc').textContent = s.desc;
+    $('progress').textContent = `${idx + 1} / ${steps.length}`;
+    $('slider').max = steps.length - 1;
+    $('slider').value = idx;
+    $('btn-prev').disabled = idx === 0;
+    $('btn-next').disabled = idx === steps.length - 1;
+    drawGraph(s);
+    renderTable('dist-table', s.mat, s);
+  }
+
+  function go(n) {
+    stop();
+    idx = Math.max(0, Math.min(steps.length - 1, n));
+    render();
+  }
+
+  $('btn-reset').addEventListener('click', () => go(0));
+  $('btn-prev').addEventListener('click', () => go(idx - 1));
+  $('btn-next').addEventListener('click', () => go(idx + 1));
+  $('slider').addEventListener('input', e => go(Number(e.target.value)));
+  $('btn-play').addEventListener('click', () => {
+    if (timer) { stop(); return; }
+    if (idx === steps.length - 1) idx = 0;
+    $('btn-play').textContent = '정지';
+    $('btn-play').setAttribute('aria-pressed', 'true');
+    render();
+    timer = setInterval(() => {
+      if (idx < steps.length - 1) { idx++; render(); }
+      else stop();
+    }, 1500);
+  });
+
+  renderTable('init-table', initDist, null);
+  render();
+})();
+</script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>
