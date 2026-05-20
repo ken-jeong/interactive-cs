@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Event · 신호 전달 시각화</title>
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="./shared.css">
+</head>
+<body>
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <h1>Event</h1>
+    <p class="subtitle" id="key-rule">Manual-Reset: 대기 스레드를 모두 깨우고 신호 상태를 유지합니다.</p>
+  </header>
+
+  <section class="scene" aria-label="Event 시뮬레이터">
+    <div class="mode-toggle" role="tablist" aria-label="Event 리셋 방식">
+      <button type="button" id="evt-mode-manual" class="active" role="tab" aria-selected="true" onclick="setEvtMode('manual')">Manual-Reset (모두 깨움)</button>
+      <button type="button" id="evt-mode-auto" role="tab" aria-selected="false" onclick="setEvtMode('auto')">Auto-Reset (1개만 깨우고 리셋)</button>
+    </div>
+
+    <div class="scene-head">
+      <span class="guide-line">추천 순서: Wait 두 번 → SetEvent() → 두 모드의 차이 확인</span>
+      <span class="counter" id="evt-counter">state: non-signaled</span>
+    </div>
+
+    <div class="visual-stage">
+      <div class="resources">
+        <div class="resource event-box" id="evt-resource">
+          <svg id="evt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 4v16"/>
+            <path d="M5 5h12l-2 4 2 4H5"/>
+          </svg>
+          <div class="resource-label">event object</div>
+          <div class="resource-state" id="evt-state-label">non-signaled</div>
+        </div>
+      </div>
+
+      <div class="queue-grid">
+        <div class="queue-box">
+          <div class="queue-label">대기 스레드 (waiting)</div>
+          <div class="queue" id="evt-queue"><span class="queue-empty">(비어 있음)</span></div>
+        </div>
+        <div class="queue-box">
+          <div class="queue-label">깨어난 스레드 (released)</div>
+          <div class="queue" id="evt-released"><span class="queue-empty">(없음)</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button type="button" class="btn primary" onclick="evtWait()">Wait (스레드 대기)</button>
+      <button type="button" class="btn" onclick="evtSet()">SetEvent (신호 켜기)</button>
+      <button type="button" class="btn" id="evt-btn-reset-sig" onclick="evtReset()">ResetEvent (신호 끄기)</button>
+      <button type="button" class="btn danger" onclick="resetEvt()">초기화</button>
+    </div>
+
+    <div class="status" id="evt-status" role="status" aria-live="polite">스레드를 몇 개 대기시킨 뒤 SetEvent()를 눌러보세요.</div>
+  </section>
+
+  <details class="learning-detail">
+    <summary>Manual-Reset vs Auto-Reset 핵심 정리</summary>
+    <div class="detail-content">
+      <ul>
+        <li><strong>Manual-Reset</strong>: <code>SetEvent()</code> 시 대기 중인 모든 스레드를 깨우고, <code>ResetEvent()</code>를 호출할 때까지 signaled 상태를 유지합니다.</li>
+        <li><strong>Auto-Reset</strong>: 대기 스레드 1개만 깨우고 즉시 non-signaled로 자동 복귀합니다. 대기자가 없으면 signaled 상태로 남아 다음 Wait 1개를 통과시킵니다.</li>
+        <li><code>PulseEvent()</code>는 커널 APC 등으로 스레드가 대기를 잠시 벗어날 때 신호를 놓칠 수 있어 Windows에서도 사용을 지양합니다.</li>
+      </ul>
+    </div>
+  </details>
+</main>
+
+<script src="./shared.js"></script>
+<script>
+  let ev = { mode: 'manual', signaled: false, queue: [], released: [], next: 1 };
+
+  function setEvtMode(mode) {
+    ev = { mode, signaled: false, queue: [], released: [], next: 1 };
+    document.getElementById('evt-mode-manual').classList.toggle('active', mode === 'manual');
+    document.getElementById('evt-mode-auto').classList.toggle('active', mode === 'auto');
+    document.getElementById('evt-mode-manual').setAttribute('aria-selected', String(mode === 'manual'));
+    document.getElementById('evt-mode-auto').setAttribute('aria-selected', String(mode === 'auto'));
+    document.getElementById('key-rule').textContent = mode === 'manual'
+      ? 'Manual-Reset: 대기 스레드를 모두 깨우고 신호 상태를 유지합니다.'
+      : 'Auto-Reset: 대기 스레드 1개만 깨우고 자동으로 신호를 끕니다.';
+    setStatus('evt-status', mode === 'manual'
+      ? 'Manual-Reset 모드 — SetEvent() 시 모든 대기 스레드가 깨어나고 신호가 유지됩니다.'
+      : 'Auto-Reset 모드 — SetEvent() 시 한 스레드만 깨우고 자동으로 non-signaled가 됩니다.', 'info');
+    renderEvt();
+  }
+
+  function renderEvt() {
+    const res = document.getElementById('evt-resource');
+    const state = ev.signaled ? 'signaled' : 'non-signaled';
+    res.classList.toggle('signaled-b', ev.signaled);
+    document.getElementById('evt-state-label').textContent = state;
+    document.getElementById('evt-counter').textContent = 'state: ' + state;
+    document.getElementById('evt-btn-reset-sig').disabled = !ev.signaled;
+    renderQueue('evt-queue', ev.queue);
+    renderQueue('evt-released', ev.released, true, '(없음)');
+  }
+
+  function evtWait() {
+    const id = ev.next++;
+    if (ev.signaled) {
+      ev.released.push(id);
+      if (ev.mode === 'auto') {
+        ev.signaled = false;
+        setStatus('evt-status', `T${id} — 이미 signaled라 즉시 통과한 뒤 자동 리셋되었습니다.`, 'ok');
+      } else {
+        setStatus('evt-status', `T${id} — 이미 signaled라 대기 없이 즉시 통과했습니다.`, 'ok');
+      }
+    } else {
+      ev.queue.push(id);
+      setStatus('evt-status', `T${id} 대기 — non-signaled 상태이므로 신호를 기다립니다.`, 'warn');
+    }
+    renderEvt();
+  }
+
+  function evtSet() {
+    const woken = ev.queue.splice(0, ev.mode === 'manual' ? ev.queue.length : 1);
+    ev.released.push(...woken);
+    ev.signaled = ev.mode === 'manual' || woken.length === 0;
+
+    if (ev.mode === 'manual') {
+      setStatus('evt-status', woken.length
+        ? `SetEvent() — 대기하던 ${woken.length}개 스레드를 모두 깨우고 signaled를 유지합니다.`
+        : 'SetEvent() — 대기 스레드가 없어 signaled 상태로 유지됩니다.', woken.length ? 'ok' : 'info');
+    } else {
+      setStatus('evt-status', woken.length
+        ? `SetEvent() — T${woken[0]} 하나만 깨우고 즉시 자동 리셋되었습니다.`
+        : 'SetEvent() — 대기 스레드가 없어 signaled로 두어 다음 Wait 1개가 바로 통과합니다.', woken.length ? 'ok' : 'info');
+    }
+    renderEvt();
+  }
+
+  function evtReset() {
+    ev.signaled = false;
+    setStatus('evt-status', 'ResetEvent() — 이벤트를 non-signaled로 되돌렸습니다.', 'info');
+    renderEvt();
+  }
+
+  function resetEvt() {
+    ev = { mode: ev.mode, signaled: false, queue: [], released: [], next: 1 };
+    setStatus('evt-status', '스레드를 몇 개 대기시킨 뒤 SetEvent()를 눌러보세요.', '');
+    renderEvt();
+  }
+
+  renderEvt();
+</script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>

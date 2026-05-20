@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>벨만-포드 &amp; 다익스트라 · RIP &amp; OSPF</title>
+  <link rel="stylesheet" href="../theme.css">
+  <style>
+    .formula-line {
+      margin-top: 8px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--color-ink);
+      overflow-x: auto;
+    }
+
+    .sp-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.42fr) minmax(260px, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .canvas-box, .state-box {
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--color-inset);
+      border: 1px solid var(--color-border);
+      min-width: 0;
+    }
+
+    #graph {
+      width: 100%;
+      height: auto;
+    }
+
+    .sp-legend {
+      margin-top: 10px;
+    }
+    .line-sw {
+      width: 18px;
+      height: 3px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .dash-sw {
+      width: 18px;
+      height: 0;
+      border-top: 2px dashed;
+      display: inline-block;
+    }
+    .dot-sw {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--color-border);
+      font-size: 13px;
+      color: var(--color-muted);
+    }
+    .summary-row strong {
+      font-family: var(--mono);
+      color: var(--color-ink);
+      font-size: 13.5px;
+    }
+
+    .dist-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      overflow: hidden;
+      font-size: 12.5px;
+    }
+    .dist-table th,
+    .dist-table td {
+      padding: 6px 8px;
+      text-align: left;
+      border-bottom: 1px solid var(--color-border);
+    }
+    .dist-table tr:last-child td {
+      border-bottom: 0;
+    }
+    .dist-table th {
+      background: var(--color-inset);
+      color: var(--color-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .dist-table td.mono {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .dist-table tr.is-current {
+      background: var(--color-brand-soft);
+    }
+    .dist-table tr.is-updated {
+      background: var(--green-dim);
+    }
+    .dist-table tr.is-next {
+      background: var(--amber-dim);
+    }
+    .dist-table tr.is-updated td.dist-cell {
+      color: var(--green);
+      font-weight: 700;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .pill-brand { background: var(--color-brand-soft); color: var(--color-brand); }
+    .pill-green { background: var(--green-dim); color: var(--green); }
+    .pill-amber { background: var(--amber-dim); color: var(--amber); }
+    .pill-muted { background: var(--color-inset); color: var(--color-muted); }
+
+    .relax-title {
+      margin: 12px 0 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--color-muted);
+    }
+    .relax-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .relax-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--color-muted);
+    }
+    .relax-item.improved {
+      background: var(--green-dim);
+      border-color: var(--green-border);
+      color: var(--green);
+      font-weight: 600;
+    }
+    .relax-item.kept {
+      background: var(--amber-dim);
+      border-color: var(--amber-border);
+      color: var(--amber);
+    }
+
+    .example-strip {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--color-inset);
+      border: 1px solid var(--color-border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+    }
+    .example-body {
+      flex: 1 1 320px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--color-muted);
+    }
+    .example-body strong {
+      color: var(--color-ink);
+    }
+    .example-tag {
+      display: inline-block;
+      margin-right: 6px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      vertical-align: 1px;
+    }
+    .example-tag.rip {
+      background: var(--amber-dim);
+      color: var(--amber);
+      border: 1px solid var(--amber-border);
+    }
+    .example-tag.ospf {
+      background: var(--color-brand-soft);
+      color: var(--color-brand);
+      border: 1px solid var(--color-border-strong);
+    }
+    .example-btn {
+      min-height: 34px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      margin-top: 10px;
+    }
+    .compare-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 13px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .compare-table th,
+    .compare-table td {
+      padding: 8px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--color-border);
+      vertical-align: top;
+    }
+    .compare-table tr:last-child td {
+      border-bottom: 0;
+    }
+    .compare-table th {
+      background: var(--color-inset);
+      color: var(--color-muted);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .compare-table td:first-child {
+      font-weight: 600;
+      color: var(--color-ink);
+      white-space: nowrap;
+    }
+
+    .formula-box {
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--color-inset);
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--color-brand);
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 760px) {
+      .sp-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <h1>벨만-포드 &amp; 다익스트라</h1>
+    <p class="subtitle" id="key-rule">벨만-포드: 모든 간선을 라운드마다 반복 완화해 최단 거리를 구합니다 · 예시: RIP</p>
+  </header>
+
+  <section class="scene" aria-label="최단 경로 알고리즘 시각화">
+    <div class="tab-bar" role="tablist" aria-label="알고리즘 선택">
+      <button type="button" class="tab active" id="tab-bf" role="tab" aria-selected="true">벨만-포드 (예: RIP)</button>
+      <button type="button" class="tab" id="tab-dj" role="tab" aria-selected="false">다익스트라 (예: OSPF)</button>
+    </div>
+
+    <div class="lesson-toolbar">
+      <div class="controls" aria-label="재생 제어">
+        <button type="button" id="btn-reset">처음</button>
+        <button type="button" id="btn-prev">← 이전</button>
+        <button type="button" id="btn-play" aria-pressed="false">재생</button>
+        <button type="button" id="btn-next" class="primary">다음 →</button>
+      </div>
+      <span class="step-counter" id="progress" aria-live="polite"></span>
+    </div>
+    <label for="slider" class="visually-hidden">단계 탐색</label>
+    <input type="range" id="slider" min="0" max="1" value="0" step="1">
+
+    <div class="current-explanation" aria-live="polite" aria-atomic="true">
+      <h2 id="step-title"></h2>
+      <p id="step-desc"></p>
+      <div class="formula-line" id="step-formula"></div>
+    </div>
+
+    <div class="sp-grid">
+      <div class="canvas-box">
+        <svg id="graph" viewBox="0 0 640 296" role="img" aria-label="최단 경로 탐색 그래프"></svg>
+        <div class="legend sp-legend" id="legend" aria-label="범례"></div>
+      </div>
+
+      <div class="state-box">
+        <div class="summary-row">
+          <span id="stat-left-wrap"></span>
+          <span id="stat-right-wrap"></span>
+        </div>
+
+        <table class="dist-table" aria-label="정점별 최단 거리 표">
+          <thead>
+            <tr>
+              <th>정점</th>
+              <th>거리</th>
+              <th>이전</th>
+              <th>상태</th>
+            </tr>
+          </thead>
+          <tbody id="dist-body"></tbody>
+        </table>
+
+        <div class="relax-title" id="relax-title">이번 라운드 완화 (Relaxation)</div>
+        <div class="relax-list" id="relax-list"></div>
+      </div>
+    </div>
+
+    <div class="example-strip" id="example-strip">
+      <div class="example-body" id="example-body"></div>
+      <button type="button" class="example-btn" id="btn-rip-hop" aria-pressed="false">RIP처럼 모든 링크 1홉으로 보기</button>
+    </div>
+  </section>
+
+  <details class="learning-detail">
+    <summary>벨만-포드 vs 다익스트라 핵심 비교</summary>
+    <div class="detail-content">
+      <div class="formula-box">공통 핵심 연산 (간선 완화, Relaxation): if dist[u] + w(u, v) &lt; dist[v] → dist[v] = dist[u] + w(u, v)</div>
+      <div class="table-scroll">
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th>항목</th>
+            <th>벨만-포드 (Bellman-Ford)</th>
+            <th>다익스트라 (Dijkstra)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>탐색 방식</td>
+            <td><strong>모든 간선</strong>을 라운드마다 반복 완화 (최대 <code>V − 1</code>라운드)</td>
+            <td>미확정 정점 중 <strong>가장 가까운 정점</strong>을 탐욕적으로 하나씩 선택</td>
+          </tr>
+          <tr>
+            <td>정점 확정</td>
+            <td>중간에 확정하지 않음 → 더 짧은 경로가 나오면 언제든 갱신</td>
+            <td>한 번 선택하면 거리 <strong>영구 확정</strong> (다시는 갱신하지 않음)</td>
+          </tr>
+          <tr>
+            <td>음수 가중치</td>
+            <td><strong>처리 가능</strong> (<code>V</code>번째 라운드에도 갱신되면 음수 사이클 존재)</td>
+            <td><strong>처리 불가</strong> (음수 간선이 있으면 이미 확정한 거리가 틀어질 수 있음)</td>
+          </tr>
+          <tr>
+            <td>시간 복잡도</td>
+            <td><code>O(V · E)</code></td>
+            <td><code>O((V + E) log V)</code> (우선순위 큐 기준)</td>
+          </tr>
+          <tr>
+            <td>네트워크 예시</td>
+            <td><strong>RIP</strong> (거리 벡터 라우팅)</td>
+            <td><strong>OSPF</strong> (링크 상태 라우팅)</td>
+          </tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+
+  <details class="learning-detail">
+    <summary>라우팅 예시 · RIP와 OSPF에서는 어떻게 쓰일까?</summary>
+    <div class="detail-content">
+      <ul>
+        <li><strong>RIP → 벨만-포드 적용</strong>: 라우터는 전체 망 지도를 모릅니다. 대신 <strong>직접 이웃과 자신의 거리 표를 라운드마다 교환</strong>하며 <code>내 링크 비용 + 이웃의 거리</code>로 갱신합니다. 실제 RIP은 링크 비용을 모두 <strong>1홉</strong>으로 두므로, 위 그래프에서 <code>R1 → R5</code>는 비용 6짜리 3홉 경로가 아니라 <strong>2홉 경로(<code>R1 → R3 → R5</code>, 비용 12)</strong>를 선택합니다.</li>
+        <li><strong>OSPF → 다익스트라 적용</strong>: 모든 라우터가 먼저 링크 상태(LSA)를 공유해 <strong>전체 그래프 지도와 링크 비용</strong>을 모읍니다. 대역폭 기반 링크 비용은 항상 양수이므로, 각 라우터가 자신을 출발점으로 다익스트라를 실행해 <strong>최소 비용 경로(<code>R1 → R2 → R4 → R5</code>, 비용 6)</strong>를 빠르게 계산합니다.</li>
+        <li><strong>한 줄 정리</strong>: 이웃 정보만으로 반복 갱신해야 하는 분산 환경은 <strong>벨만-포드(RIP)</strong>, 전체 지도와 양수 링크 비용을 아는 환경은 <strong>다익스트라(OSPF)</strong>가 자연스럽게 맞습니다.</li>
+      </ul>
+    </div>
+  </details>
+
+  <footer>bellman-ford (rip) · dijkstra (ospf) · ← / → 단계 이동 · space 재생</footer>
+</main>
+
+<script src="../svg.js"></script>
+<script>
+(() => {
+  const INF = Infinity;
+
+  const NODES = [
+    { id: 0, label: 'R1', x: 84,  y: 150, badgeY: 186 },
+    { id: 1, label: 'R2', x: 232, y: 66,  badgeY: 30  },
+    { id: 2, label: 'R3', x: 258, y: 234, badgeY: 270 },
+    { id: 3, label: 'R4', x: 416, y: 66,  badgeY: 30  },
+    { id: 4, label: 'R5', x: 556, y: 150, badgeY: 186 },
+  ];
+
+  const BASE_EDGES = [
+    { u: 0, v: 1, w: 2 },
+    { u: 0, v: 2, w: 7 },
+    { u: 1, v: 2, w: 1 },
+    { u: 1, v: 3, w: 3 },
+    { u: 2, v: 3, w: 4 },
+    { u: 2, v: 4, w: 5 },
+    { u: 3, v: 4, w: 1 },
+  ];
+
+  const $ = id => document.getElementById(id);
+  const nameOf = id => NODES[id].label;
+  const fmt = v => (v === INF ? '∞' : String(v));
+  const edgeKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+
+  function edgesFor(ripHop) {
+    return BASE_EDGES.map(e => ({ ...e, w: ripHop ? 1 : e.w }));
+  }
+
+  // ─── Bellman-Ford (synchronous round-by-round relaxation) ────────────────
+  function buildBellmanFord(ripHop) {
+    const edges = edgesFor(ripHop);
+    const maxRounds = NODES.length - 1;
+    const dist = NODES.map((_, i) => (i === 0 ? 0 : INF));
+    const prev = NODES.map(() => null);
+    const unit = ripHop ? '홉' : '';
+
+    const steps = [{
+      algo: 'bf',
+      ripHop,
+      edges,
+      round: 0,
+      maxRounds,
+      dist: [...dist],
+      prev: [...prev],
+      updated: {},
+      relaxLogs: [],
+      activeEdges: [],
+      treeEdges: [],
+      done: false,
+      title: '초기화 · 시작 정점 R1만 거리 0',
+      desc: ripHop
+        ? 'RIP 예시(모든 링크 = 1홉)입니다. R1은 처음에 자기 자신(0홉)만 알고 나머지는 ∞로 둡니다. 라운드마다 이웃과 거리를 교환하며 완화합니다.'
+        : '시작 정점 R1은 0, 나머지는 ∞로 둡니다. 벨만-포드는 정점을 미리 확정하지 않고, 모든 간선을 라운드마다 반복 완화(Relax)합니다.',
+      formula: ripHop
+        ? 'dist[v] = min(dist[v], dist[u] + 1)   (라운드마다 1홉씩 전파)'
+        : 'dist[v] = min(dist[v], dist[u] + w(u, v))   (최대 V − 1 = 4라운드)',
+    }];
+
+    for (let round = 1; round <= maxRounds; round++) {
+      const baseDist = [...dist];
+      const nextDist = [...dist];
+      const nextPrev = [...prev];
+      const updated = {};
+      const relaxLogs = [];
+      const activeEdges = [];
+
+      for (let v = 1; v < NODES.length; v++) {
+        let bestCand = baseDist[v];
+        let bestU = null;
+        let bestW = 0;
+
+        for (const e of edges) {
+          const u = e.u === v ? e.v : e.v === v ? e.u : -1;
+          if (u === -1 || baseDist[u] === INF) continue;
+          const cand = baseDist[u] + e.w;
+          if (cand < bestCand) {
+            bestCand = cand;
+            bestU = u;
+            bestW = e.w;
+          }
+        }
+
+        if (bestU !== null) {
+          nextDist[v] = bestCand;
+          nextPrev[v] = bestU;
+          updated[v] = baseDist[v];
+          relaxLogs.push({
+            u: bestU,
+            v,
+            w: bestW,
+            du: baseDist[bestU],
+            oldD: baseDist[v],
+            cand: bestCand,
+            improved: true,
+          });
+          activeEdges.push({ u: bestU, v, improved: true });
+        }
+      }
+
+      if (relaxLogs.length === 0) {
+        const treeEdges = [];
+        for (let v = 1; v < NODES.length; v++) {
+          if (prev[v] !== null) treeEdges.push(edgeKey(prev[v], v));
+        }
+        steps.push({
+          algo: 'bf',
+          ripHop,
+          edges,
+          round,
+          maxRounds,
+          dist: [...dist],
+          prev: [...prev],
+          updated: {},
+          relaxLogs: [],
+          activeEdges: [],
+          treeEdges,
+          done: true,
+          title: `라운드 ${round} · 변화 없음 → 수렴 완료`,
+          desc: ripHop
+            ? '라운드 3에서 더 이상 짧아지는 경로가 없어 조기 종료합니다. RIP은 링크 비용을 무시하고 홉 수만 세므로 R1 → R3 → R5(2홉, 실제 비용 12)를 선택합니다.'
+            : '라운드 4(V−1)에서 모든 간선을 다시 확인해도 더 줄어드는 거리가 없어 종료합니다. 모든 정점의 최단 경로 트리(R1 → R2 → R4 → R5, 비용 6)가 완성되었습니다.',
+          formula: ripHop
+            ? '갱신 0건 → 조기 수렴 · R1 → R5 (RIP): R1 → R3 → R5 = 2홉 (실제 링크 비용 합: 7 + 5 = 12)'
+            : '갱신 0건 → 수렴 완료 · R1 → R5 최단 경로: R1 → R2 → R4 → R5 (비용 6)',
+        });
+        break;
+      }
+
+      for (let i = 0; i < NODES.length; i++) {
+        dist[i] = nextDist[i];
+        prev[i] = nextPrev[i];
+      }
+
+      const summaryParts = relaxLogs.map(r => `${nameOf(r.v)}(${fmt(r.oldD)}→${r.cand}${unit})`);
+      let desc;
+      if (ripHop) {
+        desc = round === 1
+          ? `R1과 직접 연결된 이웃 R2와 R3이 1홉으로 기록됩니다.`
+          : `이웃의 1홉 거리를 받아 R4(2홉), R5(2홉)가 발견됩니다. R1→R3→R5가 단 2홉으로 도달합니다.`;
+      } else if (round === 1) {
+        desc = `간선 1개 이하로 갈 수 있는 R2(2), R3(7)의 거리를 찾았습니다. RIP에서는 직접 이웃과 첫 정보를 교환하는 단계에 해당합니다.`;
+      } else if (round === 2) {
+        desc = `직전 라운드 거리를 바탕으로 다시 완화했습니다. R1→R2→R3(3)이 직접 경로(7)보다 짧아 R3이 갱신되고, R4(5)와 R5(직전 R3=7 기준 12)도 발견됩니다.`;
+      } else {
+        desc = `R4(5)를 거치는 경로(5+1=6)가 기존 R5(12)보다 짧아 R5가 6으로 단축됩니다. 정점을 미리 확정하지 않았기 때문에 더 짧은 경로로 계속 덮어쓸 수 있습니다.`;
+      }
+
+      steps.push({
+        algo: 'bf',
+        ripHop,
+        edges,
+        round,
+        maxRounds,
+        dist: [...dist],
+        prev: [...prev],
+        updated,
+        relaxLogs,
+        activeEdges,
+        treeEdges: [],
+        done: false,
+        title: `라운드 ${round} / ${maxRounds} · 간선 ${round}개 이하 최단 거리`,
+        desc,
+        formula: `이번 라운드 갱신: ${summaryParts.join(' · ')}`,
+      });
+    }
+
+    return steps;
+  }
+
+  // ─── Dijkstra (greedy settle minimum unvisited vertex) ───────────────────
+  function buildDijkstra() {
+    const edges = edgesFor(false);
+    const dist = NODES.map((_, i) => (i === 0 ? 0 : INF));
+    const prev = NODES.map(() => null);
+    const settled = [];
+    const sptEdges = [];
+
+    const findNextMin = () => {
+      let best = null;
+      for (let i = 0; i < NODES.length; i++) {
+        if (settled.includes(i) || dist[i] === INF) continue;
+        if (!best || dist[i] < best.d) best = { id: i, d: dist[i] };
+      }
+      return best;
+    };
+
+    const steps = [{
+      algo: 'dj',
+      ripHop: false,
+      edges,
+      dist: [...dist],
+      prev: [...prev],
+      settled: [],
+      current: null,
+      nextMin: findNextMin(),
+      updated: {},
+      relaxLogs: [],
+      activeEdges: [],
+      treeEdges: [],
+      done: false,
+      title: '초기화 · 시작 정점 R1만 거리 0',
+      desc: '시작 정점 R1은 0, 나머지는 ∞로 둡니다. 다익스트라는 전체 그래프에서 미확정 정점 중 가장 가까운 정점을 하나씩 골라 영구 확정합니다.',
+      formula: '확정 집합 = ∅ · 다음 최소 후보: R1 (0)',
+    }];
+
+    while (settled.length < NODES.length) {
+      const pick = findNextMin();
+      if (!pick) break;
+      const u = pick.id;
+      settled.push(u);
+      if (prev[u] !== null) sptEdges.push(edgeKey(prev[u], u));
+
+      const updated = {};
+      const relaxLogs = [];
+      const activeEdges = [];
+
+      const neighbors = [];
+      for (const e of edges) {
+        const v = e.u === u ? e.v : e.v === u ? e.u : -1;
+        if (v !== -1 && !settled.includes(v)) neighbors.push({ v, w: e.w });
+      }
+      neighbors.sort((a, b) => a.v - b.v);
+
+      for (const { v, w } of neighbors) {
+        const oldD = dist[v];
+        const cand = dist[u] + w;
+        const improved = cand < oldD;
+        if (improved) {
+          dist[v] = cand;
+          prev[v] = u;
+          updated[v] = oldD;
+        }
+        relaxLogs.push({ u, v, w, du: dist[u], oldD, cand, improved });
+        activeEdges.push({ u, v, improved });
+      }
+
+      const nextMin = findNextMin();
+      const done = settled.length === NODES.length;
+
+      let title, desc, formula;
+      if (done) {
+        title = `완료 · ${nameOf(u)} 확정 (거리 ${dist[u]}), 최단 경로 트리 완성`;
+        desc = `마지막 정점 ${nameOf(u)}(${dist[u]})까지 확정되어 모든 최단 경로가 완성되었습니다. 한 번 확정한 정점은 다시 방문하지 않으며, OSPF 라우터가 이 트리로 다음 홉을 정합니다.`;
+        formula = `확정 순서: ${settled.map(i => `${nameOf(i)}(${dist[i]})`).join(' → ')} · R1 → R5 = 비용 6`;
+      } else {
+        title = `${nameOf(u)} 확정 (거리 ${dist[u]}) · 이웃 간선 완화`;
+        if (u === 0) {
+          desc = `가장 가까운 R1(0)을 확정하고 이웃 R2(2), R3(7)의 거리를 갱신합니다. 다음은 미확정 후보 중 더 가까운 R2(2)를 고릅니다.`;
+        } else if (u === 1) {
+          desc = `R2(2)를 확정합니다. R2를 거치면 R3까지 2+1=3으로 기존 직접 경로(7)보다 짧아 R3을 갱신하고, R4(5)도 새로 발견합니다.`;
+        } else if (u === 2) {
+          desc = `R3(3)을 확정합니다. R3→R4는 3+4=7로 기존 R4(5)보다 커서 유지하고, R5는 3+5=8로 기록합니다.`;
+        } else {
+          desc = `R4(5)를 확정합니다. R4→R5를 거치면 5+1=6으로 기존 R5(8)보다 짧아 R5를 6으로 갱신합니다.`;
+        }
+        const eqs = relaxLogs.map(r => r.improved
+          ? `${nameOf(r.v)}: ${r.du}+${r.w}=${r.cand} < ${fmt(r.oldD)} (갱신)`
+          : `${nameOf(r.v)}: ${r.du}+${r.w}=${r.cand} ≥ ${fmt(r.oldD)} (유지)`
+        );
+        formula = `${eqs.join('  |  ')}  ·  다음 최소: ${nameOf(nextMin.id)} (${nextMin.d})`;
+      }
+
+      steps.push({
+        algo: 'dj',
+        ripHop: false,
+        edges,
+        dist: [...dist],
+        prev: [...prev],
+        settled: [...settled],
+        current: u,
+        nextMin,
+        updated,
+        relaxLogs,
+        activeEdges,
+        treeEdges: [...sptEdges],
+        done,
+        title,
+        desc,
+        formula,
+      });
+    }
+
+    return steps;
+  }
+
+  // ─── State ───────────────────────────────────────────────────────────────
+  let algo = 'bf';
+  let ripHop = false;
+  let steps = buildBellmanFord(false);
+  let idx = 0;
+  let timer = null;
+
+  // ─── Graph Rendering ─────────────────────────────────────────────────────
+  function renderGraph(s) {
+    const svg = $('graph');
+    svg.replaceChildren();
+
+    const defs = svgElement('defs');
+    for (const [id, color] of [['arr-green', 'var(--green)'], ['arr-amber', 'var(--amber)']]) {
+      const m = svgElement('marker', {
+        id, viewBox: '0 0 10 10', refX: 8, refY: 5,
+        markerWidth: 6, markerHeight: 6, orient: 'auto'
+      });
+      m.append(svgElement('path', { d: 'M1 1 L9 5 L1 9 Z', fill: color }));
+      defs.append(m);
+    }
+    svg.append(defs);
+
+    const treeSet = new Set(s.treeEdges || []);
+    const activeMap = new Map();
+    for (const ae of s.activeEdges || []) {
+      activeMap.set(edgeKey(ae.u, ae.v), ae);
+    }
+
+    const R = 21;
+
+    // Draw edges
+    for (const e of s.edges) {
+      const key = edgeKey(e.u, e.v);
+      const active = activeMap.get(key);
+      const inTree = treeSet.has(key);
+
+      const a = NODES[e.u];
+      const b = NODES[e.v];
+
+      if (active) {
+        const from = NODES[active.u];
+        const to = NODES[active.v];
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const len = Math.hypot(dx, dy);
+        const x1 = from.x + (dx / len) * R;
+        const y1 = from.y + (dy / len) * R;
+        const x2 = to.x - (dx / len) * (R + 4);
+        const y2 = to.y - (dy / len) * (R + 4);
+        const attrs = {
+          x1, y1, x2, y2,
+          stroke: active.improved ? 'var(--green)' : 'var(--amber)',
+          'stroke-width': active.improved ? 3.2 : 2.2,
+          'stroke-linecap': 'round',
+          'marker-end': `url(#${active.improved ? 'arr-green' : 'arr-amber'})`,
+        };
+        if (!active.improved) attrs['stroke-dasharray'] = '5 4';
+        svg.append(svgElement('line', attrs));
+      } else {
+        svg.append(svgElement('line', {
+          x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+          stroke: inTree ? 'var(--green)' : 'var(--color-edge)',
+          'stroke-width': inTree ? 3.2 : 1.7,
+          'stroke-linecap': 'round',
+        }));
+      }
+
+      // Edge weight badge
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const pillW = s.ripHop ? 34 : 24;
+      const pillFill = active
+        ? (active.improved ? 'var(--green-dim)' : 'var(--amber-dim)')
+        : inTree
+          ? 'var(--green-dim)'
+          : s.ripHop
+            ? 'var(--amber-dim)'
+            : 'var(--color-surface)';
+      const pillStroke = active
+        ? (active.improved ? 'var(--green)' : 'var(--amber)')
+        : inTree
+          ? 'var(--green)'
+          : s.ripHop
+            ? 'var(--amber-border)'
+            : 'var(--color-border-strong)';
+      const textFill = active
+        ? (active.improved ? 'var(--green)' : 'var(--amber)')
+        : inTree
+          ? 'var(--green)'
+          : s.ripHop
+            ? 'var(--amber)'
+            : 'var(--color-muted)';
+
+      svg.append(svgElement('rect', {
+        x: mx - pillW / 2, y: my - 10, width: pillW, height: 20, rx: 6,
+        fill: pillFill, stroke: pillStroke, 'stroke-width': 1.2
+      }));
+      svg.append(svgElement('text', {
+        x: mx, y: my + 4, 'text-anchor': 'middle',
+        'font-family': 'var(--mono)', 'font-size': 11.5,
+        'font-weight': active || inTree ? 700 : 600,
+        fill: textFill
+      }, s.ripHop ? '1홉' : String(e.w)));
+    }
+
+    // Draw nodes
+    for (const n of NODES) {
+      const isStart = n.id === 0;
+      const isCurrent = s.algo === 'dj' && s.current === n.id;
+      const isSettled = (s.algo === 'dj' && s.settled.includes(n.id)) || (s.algo === 'bf' && s.done);
+      const isUpdated = s.updated[n.id] !== undefined;
+      const isNext = s.algo === 'dj' && s.nextMin && s.nextMin.id === n.id && !isUpdated;
+
+      let fill = 'var(--color-surface)';
+      let stroke = 'var(--color-edge)';
+      let sw = 1.6;
+      let textFill = 'var(--color-muted)';
+
+      if (isCurrent || (isStart && !isSettled)) {
+        fill = 'var(--color-brand-soft)';
+        stroke = 'var(--color-brand)';
+        sw = 2.6;
+        textFill = 'var(--color-brand)';
+      } else if (isUpdated || isSettled) {
+        fill = 'var(--green-dim)';
+        stroke = 'var(--green)';
+        sw = isUpdated ? 2.6 : 2.2;
+        textFill = 'var(--green)';
+      } else if (isNext) {
+        fill = 'var(--amber-dim)';
+        stroke = 'var(--amber)';
+        sw = 2.2;
+        textFill = 'var(--amber)';
+      }
+
+      svg.append(svgElement('circle', {
+        cx: n.x, cy: n.y, r: R, fill, stroke, 'stroke-width': sw
+      }));
+      svg.append(svgElement('text', {
+        x: n.x, y: n.y + 5, 'text-anchor': 'middle',
+        'font-family': 'var(--mono)', 'font-size': 13.5, 'font-weight': 700,
+        fill: textFill
+      }, n.label));
+
+      // Distance badge above/below node
+      const d = s.dist[n.id];
+      const badgeText = isUpdated
+        ? `${fmt(s.updated[n.id])}→${d}`
+        : isStart
+          ? `시작 · 0`
+          : fmt(d);
+      const bw = isStart ? 60 : Math.max(34, badgeText.length * 8.2 + 14);
+      const bFill = isUpdated
+        ? 'var(--green-dim)'
+        : isCurrent || (isStart && !isSettled)
+          ? 'var(--color-brand-soft)'
+          : isNext
+            ? 'var(--amber-dim)'
+            : 'var(--color-surface)';
+      const bStroke = isUpdated
+        ? 'var(--green)'
+        : isCurrent || (isStart && !isSettled)
+          ? 'var(--color-brand)'
+          : isNext
+            ? 'var(--amber)'
+            : 'var(--color-border-strong)';
+      const bText = isUpdated
+        ? 'var(--green)'
+        : isCurrent || (isStart && !isSettled)
+          ? 'var(--color-brand)'
+          : isNext
+            ? 'var(--amber)'
+            : 'var(--color-muted)';
+
+      svg.append(svgElement('rect', {
+        x: n.x - bw / 2, y: n.badgeY - 10, width: bw, height: 20, rx: 10,
+        fill: bFill, stroke: bStroke, 'stroke-width': 1.1
+      }));
+      svg.append(svgElement('text', {
+        x: n.x, y: n.badgeY + 4, 'text-anchor': 'middle',
+        'font-family': 'var(--mono)', 'font-size': 11,
+        'font-weight': isUpdated || isCurrent || isNext || isStart ? 700 : 600,
+        fill: bText
+      }, badgeText));
+    }
+  }
+
+  // ─── Table & Side Panel Rendering ────────────────────────────────────────
+  function renderStatePanel(s) {
+    if (s.algo === 'bf') {
+      $('stat-left-wrap').innerHTML = `라운드 <strong>${s.round} / ${s.maxRounds}</strong>`;
+      $('stat-right-wrap').innerHTML = s.done
+        ? `상태 <strong style="color:var(--green)">수렴 완료</strong>`
+        : `이번 갱신 <strong style="color:${s.relaxLogs.length ? 'var(--green)' : 'var(--color-muted)'}">${s.relaxLogs.length}개</strong>`;
+      $('relax-title').textContent = '이번 라운드 완화 (Relaxation)';
+    } else {
+      $('stat-left-wrap').innerHTML = `확정 정점 <strong>${s.settled.length} / ${NODES.length}</strong>`;
+      $('stat-right-wrap').innerHTML = s.nextMin
+        ? `다음 최소 <strong style="color:var(--amber)">${nameOf(s.nextMin.id)} (${s.nextMin.d})</strong>`
+        : `상태 <strong style="color:var(--green)">완료</strong>`;
+      $('relax-title').textContent = s.current !== null
+        ? `${nameOf(s.current)}의 미확정 이웃 완화`
+        : '이웃 간선 완화';
+    }
+
+    // Distance table
+    const tbody = $('dist-body');
+    tbody.replaceChildren();
+    for (const n of NODES) {
+      const tr = document.createElement('tr');
+      const isCurrent = s.algo === 'dj' && s.current === n.id;
+      const isSettled = s.algo === 'dj' && s.settled.includes(n.id);
+      const isUpdated = s.updated[n.id] !== undefined;
+      const isNext = s.algo === 'dj' && s.nextMin && s.nextMin.id === n.id && !isUpdated;
+
+      if (isCurrent) tr.className = 'is-current';
+      else if (isUpdated) tr.className = 'is-updated';
+      else if (isNext) tr.className = 'is-next';
+
+      const distText = isUpdated
+        ? `${fmt(s.updated[n.id])} → ${s.dist[n.id]}`
+        : fmt(s.dist[n.id]);
+      const prevText = s.prev[n.id] !== null ? nameOf(s.prev[n.id]) : '—';
+
+      let badge;
+      if (s.algo === 'bf') {
+        if (n.id === 0) badge = '<span class="pill pill-brand">시작</span>';
+        else if (isUpdated) badge = '<span class="pill pill-green">갱신</span>';
+        else if (s.done) badge = '<span class="pill pill-green">확정</span>';
+        else if (s.dist[n.id] < INF) badge = '<span class="pill pill-muted">미확정</span>';
+        else badge = '<span class="pill pill-muted">대기</span>';
+      } else {
+        if (isCurrent) badge = '<span class="pill pill-brand">방금 확정</span>';
+        else if (isUpdated) badge = '<span class="pill pill-green">갱신</span>';
+        else if (isSettled) badge = '<span class="pill pill-green">확정</span>';
+        else if (isNext) badge = '<span class="pill pill-amber">다음 최소</span>';
+        else if (s.dist[n.id] < INF) badge = '<span class="pill pill-muted">후보</span>';
+        else badge = '<span class="pill pill-muted">대기</span>';
+      }
+
+      tr.innerHTML = `
+        <td class="mono"><strong>${n.label}</strong></td>
+        <td class="mono dist-cell">${distText}</td>
+        <td class="mono">${prevText}</td>
+        <td>${badge}</td>
+      `;
+      tbody.append(tr);
+    }
+
+    // Relaxation list
+    const list = $('relax-list');
+    list.replaceChildren();
+    if (!s.relaxLogs.length) {
+      const empty = document.createElement('div');
+      empty.className = 'minor';
+      empty.textContent = s.done
+        ? '더 이상 완화할 간선이 없습니다.'
+        : '다음 →를 눌러 간선 완화를 시작하세요.';
+      list.append(empty);
+    } else {
+      for (const r of s.relaxLogs) {
+        const row = document.createElement('div');
+        row.className = 'relax-item ' + (r.improved ? 'improved' : 'kept');
+        const eqSpan = document.createElement('span');
+        eqSpan.textContent = `${nameOf(r.u)} → ${nameOf(r.v)} : ${r.du} + ${r.w} = ${r.cand} ${r.improved ? '<' : '≥'} ${fmt(r.oldD)}`;
+        const tagSpan = document.createElement('span');
+        tagSpan.textContent = r.improved ? '갱신' : '유지';
+        row.append(eqSpan, tagSpan);
+        list.append(row);
+      }
+    }
+  }
+
+  function renderLegendAndExample() {
+    if (algo === 'bf') {
+      $('legend').innerHTML = `
+        <span class="legend-item"><span class="dot-sw" style="background:var(--color-brand)"></span>시작 정점</span>
+        <span class="legend-item"><span class="line-sw" style="background:var(--green)"></span>완화 갱신 / 최단 경로</span>
+        <span class="legend-item"><span class="line-sw" style="background:var(--color-edge)"></span>미선택 간선</span>
+      `;
+      $('example-body').innerHTML = ripHop
+        ? `<span class="example-tag rip">예시 · RIP (1홉)</span><strong>모든 링크 비용을 1홉</strong>으로 두면 2라운드 만에 수렴하며 <code>R1 → R3 → R5</code>(2홉, 실제 비용 12)를 고릅니다.`
+        : `<span class="example-tag rip">예시 · RIP</span>RIP 라우터는 전체 지도를 모른 채 <strong>이웃과 거리 표를 라운드마다 교환</strong>하며 이 벨만-포드 완화를 분산 실행합니다. (실제 RIP은 모든 링크를 1홉으로 계산)`;
+      const hopBtn = $('btn-rip-hop');
+      hopBtn.hidden = false;
+      hopBtn.textContent = ripHop ? '가중치 그래프로 돌아가기' : 'RIP처럼 모든 링크 1홉으로 보기';
+      hopBtn.setAttribute('aria-pressed', String(ripHop));
+    } else {
+      $('legend').innerHTML = `
+        <span class="legend-item"><span class="dot-sw" style="background:var(--color-brand)"></span>방금 확정</span>
+        <span class="legend-item"><span class="line-sw" style="background:var(--green)"></span>확정 트리 / 거리 갱신</span>
+        <span class="legend-item"><span class="dash-sw" style="border-color:var(--amber)"></span>검사 후 유지</span>
+      `;
+      $('example-body').innerHTML =
+        `<span class="example-tag ospf">예시 · OSPF</span>OSPF 라우터는 링크 상태(LSA)를 모아 <strong>전체 그래프와 링크 비용(양수)</strong>을 확보한 뒤, 각자 다익스트라를 실행해 <code>R1 → R2 → R4 → R5</code>(비용 6)를 구합니다.`;
+      $('btn-rip-hop').hidden = true;
+    }
+  }
+
+  // ─── Controls & Render ───────────────────────────────────────────────────
+  function stop() {
+    clearInterval(timer);
+    timer = null;
+    $('btn-play').textContent = '재생';
+    $('btn-play').setAttribute('aria-pressed', 'false');
+  }
+
+  function render() {
+    const s = steps[idx];
+    $('step-title').textContent = s.title;
+    $('step-desc').textContent = s.desc;
+    $('step-formula').textContent = s.formula;
+    $('progress').textContent = `${idx + 1} / ${steps.length}`;
+    $('slider').max = String(steps.length - 1);
+    $('slider').value = String(idx);
+    $('btn-reset').disabled = idx === 0;
+    $('btn-prev').disabled = idx === 0;
+    $('btn-next').disabled = idx === steps.length - 1;
+    renderGraph(s);
+    renderStatePanel(s);
+    renderLegendAndExample();
+  }
+
+  function go(n) {
+    stop();
+    idx = Math.max(0, Math.min(steps.length - 1, n));
+    render();
+  }
+
+  function rebuild() {
+    stop();
+    steps = algo === 'bf' ? buildBellmanFord(ripHop) : buildDijkstra();
+    idx = 0;
+    $('tab-bf').classList.toggle('active', algo === 'bf');
+    $('tab-dj').classList.toggle('active', algo === 'dj');
+    $('tab-bf').setAttribute('aria-selected', String(algo === 'bf'));
+    $('tab-dj').setAttribute('aria-selected', String(algo === 'dj'));
+    $('key-rule').textContent = algo === 'bf'
+      ? (ripHop
+          ? '벨만-포드 (RIP 1홉 예시): 모든 링크 비용을 1홉으로 두고 이웃과 거리를 반복 교환합니다'
+          : '벨만-포드: 모든 간선을 라운드마다 반복 완화해 최단 거리를 구합니다 · 예시: RIP')
+      : '다익스트라: 미확정 정점 중 가장 가까운 정점부터 하나씩 확정합니다 · 예시: OSPF';
+    render();
+  }
+
+  $('tab-bf').addEventListener('click', () => { algo = 'bf'; rebuild(); });
+  $('tab-dj').addEventListener('click', () => { algo = 'dj'; rebuild(); });
+  $('btn-rip-hop').addEventListener('click', () => { ripHop = !ripHop; rebuild(); });
+  $('btn-reset').addEventListener('click', () => go(0));
+  $('btn-prev').addEventListener('click', () => go(idx - 1));
+  $('btn-next').addEventListener('click', () => go(idx + 1));
+  $('slider').addEventListener('input', e => go(Number(e.target.value)));
+
+  $('btn-play').addEventListener('click', () => {
+    if (timer) { stop(); return; }
+    if (idx === steps.length - 1) idx = 0;
+    $('btn-play').textContent = '정지';
+    $('btn-play').setAttribute('aria-pressed', 'true');
+    render();
+    timer = setInterval(() => {
+      if (idx < steps.length - 1) { idx++; render(); }
+      else stop();
+    }, 1500);
+  });
+
+  window.addEventListener('keydown', e => {
+    if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(document.activeElement?.tagName)) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    }
+    if (e.key === 'ArrowRight') { e.preventDefault(); go(idx + 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); go(idx - 1); }
+    else if (e.key === ' ') { e.preventDefault(); $('btn-play').click(); }
+  });
+
+  rebuild();
+})();
+</script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>
