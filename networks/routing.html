@@ -1,0 +1,2834 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>라우팅 · RIP (벨만-포드) &amp; OSPF (다익스트라)</title>
+  <link rel="stylesheet" href="../theme.css">
+  <style>
+    :root {
+      --rip: #9A5B13;
+      --rip-soft: #FDF4E7;
+      --rip-border: #E2C396;
+      --ospf: #0066CC;
+      --ospf-soft: #E6F0FA;
+      --ospf-border: #A8C8EC;
+      --ok: #1E7A56;
+      --ok-soft: #EBF8F2;
+      --ok-border: #A9DBC5;
+      --warn: #B53838;
+      --warn-soft: #FDF0F0;
+      --warn-border: #E8B4B4;
+      --edge-idle: #C0CEDE;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+
+    .page {
+      width: min(1140px, 100%);
+      margin: 0 auto;
+    }
+
+    header .eyebrow {
+      margin-bottom: 6px;
+    }
+    header h1 {
+      margin: 0 0 8px;
+    }
+    header .subtitle {
+      margin: 0;
+      color: var(--color-muted);
+      max-width: 72ch;
+    }
+
+    .mode-bar {
+      margin-top: 20px;
+      width: fit-content;
+      max-width: 100%;
+    }
+
+    /* Main workbench */
+    .workbench {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .toolbar-card {
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .toolbar-top {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px 20px;
+      align-items: end;
+      justify-content: space-between;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+    .field-group.grow {
+      flex: 1 1 260px;
+    }
+    .field-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--color-muted);
+    }
+
+    select.select-input {
+      min-height: 44px;
+      padding: 8px 12px;
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-control);
+      background: var(--color-inset);
+      color: var(--color-ink);
+      font: 500 14px/1.4 var(--font-sans);
+      cursor: pointer;
+    }
+
+    .router-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .router-pill {
+      min-height: 40px;
+      min-width: 44px;
+      padding: 6px 12px;
+      font: 600 13px/1 var(--font-mono);
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-control);
+      background: var(--color-surface);
+      color: var(--color-ink);
+      cursor: pointer;
+      box-shadow: none;
+    }
+    button.router-pill.active,
+    button.router-pill.active:hover:not(:disabled) {
+      background: var(--color-brand);
+      color: var(--color-surface);
+      border-color: var(--color-brand);
+    }
+
+    .playback-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .playback-row button {
+      border: 1px solid var(--color-border-strong);
+      color: var(--color-ink);
+      cursor: pointer;
+    }
+
+    .speed-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: 6px;
+      font: 500 12px/1 var(--font-sans);
+      color: var(--color-muted);
+    }
+    .speed-box input[type="range"] {
+      width: 82px;
+      margin: 0;
+    }
+
+    .step-counter {
+      margin-left: auto;
+      font: 600 13px/1 var(--font-mono);
+      color: var(--color-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .scrubber-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .scrubber-row input[type="range"] {
+      width: 100%;
+      margin: 0;
+    }
+
+    /* Stage Grid */
+    .stage-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .canvas-card {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .step-banner {
+      padding: 16px 18px;
+      border-radius: 16px;
+      background: var(--color-inset);
+      border: 1px solid var(--color-border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .step-banner-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .phase-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      font: 600 12px/1.4 var(--font-sans);
+      background: var(--ospf-soft);
+      color: var(--ospf);
+      border: 1px solid var(--ospf-border);
+    }
+    .phase-pill.rip {
+      background: var(--rip-soft);
+      color: var(--rip);
+      border-color: var(--rip-border);
+    }
+    .phase-pill.ok {
+      background: var(--ok-soft);
+      color: var(--ok);
+      border-color: var(--ok-border);
+    }
+    .phase-pill.warn {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border-color: var(--warn-border);
+    }
+    .step-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -.015em;
+      color: var(--color-ink);
+    }
+    .step-desc {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--color-muted);
+    }
+    .step-formula {
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      font: 500 12.5px/1.6 var(--font-mono);
+      color: var(--color-ink);
+      overflow-x: auto;
+    }
+    .step-formula .hl-ok { color: var(--ok); font-weight: 700; }
+    .step-formula .hl-warn { color: var(--warn); font-weight: 700; }
+    .step-formula .hl-rip { color: var(--rip); font-weight: 700; }
+    .step-formula .hl-ospf { color: var(--ospf); font-weight: 700; }
+
+    .svg-frame {
+      position: relative;
+      border-radius: 18px;
+      background: var(--color-inset);
+      border: 1px solid var(--color-border);
+      overflow: hidden;
+    }
+    svg.topo-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 720 / 400;
+      user-select: none;
+    }
+    .topo-node {
+      cursor: pointer;
+    }
+    .topo-node:focus-visible circle.node-ring {
+      stroke: var(--color-brand);
+      stroke-width: 3.5;
+    }
+    .topo-edge-hit {
+      cursor: pointer;
+      stroke: transparent;
+      stroke-width: 18;
+      fill: none;
+    }
+    .topo-edge-hit.static {
+      cursor: default;
+    }
+
+    @keyframes pulse-ring {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 0.14; }
+    }
+    .pulse {
+      animation: pulse-ring 1.4s ease-in-out infinite;
+    }
+
+    .legend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      align-items: center;
+      font-size: 12px;
+      color: var(--color-muted);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .swatch-line {
+      width: 20px;
+      height: 3px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .swatch-line.dashed {
+      height: 0;
+      border-top: 2.5px dashed currentColor;
+      background: transparent !important;
+    }
+    .swatch-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .interact-hint {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--color-border);
+      font-size: 12.5px;
+      color: var(--color-muted);
+    }
+    .inline-link-btn {
+      min-height: 32px;
+      padding: 4px 10px;
+      font-size: 12px;
+      border: 1px solid var(--color-border-strong);
+      border-radius: 10px;
+      background: var(--color-surface);
+      color: var(--color-muted);
+      cursor: pointer;
+      box-shadow: none;
+    }
+
+    /* Right Inspector Panel */
+    .inspector-card {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .panel-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .panel-section + .panel-section {
+      padding-top: 16px;
+      border-top: 1px solid var(--color-border);
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .panel-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--color-ink);
+    }
+    .panel-meta {
+      font: 500 12px/1 var(--font-mono);
+      color: var(--color-muted);
+    }
+
+    /* Data Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--color-border);
+      border-radius: 14px;
+      background: var(--color-surface);
+    }
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    table.data-table th,
+    table.data-table td {
+      padding: 9px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--color-border);
+      vertical-align: middle;
+    }
+    table.data-table tr:last-child td {
+      border-bottom: 0;
+    }
+    table.data-table th {
+      background: var(--color-inset);
+      color: var(--color-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    table.data-table td.mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    table.data-table tr.row-updated {
+      background: var(--ok-soft);
+    }
+    table.data-table tr.row-active {
+      background: var(--ospf-soft);
+    }
+    body[data-mode="rip"] table.data-table tr.row-active {
+      background: var(--rip-soft);
+    }
+    table.data-table tr.row-warn {
+      background: var(--warn-soft);
+    }
+    table.data-table tr.row-done td:first-child {
+      font-weight: 700;
+      color: var(--ok);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      font: 600 11px/1.4 var(--font-sans);
+      white-space: nowrap;
+    }
+    .badge-ok { background: var(--ok-soft); color: var(--ok); }
+    .badge-rip { background: var(--rip-soft); color: var(--rip); }
+    .badge-ospf { background: var(--ospf-soft); color: var(--ospf); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn); }
+    .badge-muted { background: var(--color-inset); color: var(--color-muted); }
+
+    /* Chip lists (N' set, PQ, All-router mini DV cards) */
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 10px;
+      font: 600 12px/1.2 var(--font-mono);
+      background: var(--color-inset);
+      border: 1px solid var(--color-border);
+      color: var(--color-ink);
+    }
+    .chip.settled {
+      background: var(--ok-soft);
+      border-color: var(--ok-border);
+      color: var(--ok);
+    }
+    .chip.pq-min {
+      background: var(--ospf-soft);
+      border-color: var(--ospf);
+      color: var(--ospf);
+    }
+    .chip.empty {
+      font-family: var(--font-sans);
+      font-weight: 400;
+      color: var(--color-muted);
+    }
+
+    /* Mini DV grid for RIP */
+    .dv-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .dv-mini-card {
+      padding: 8px 10px;
+      border-radius: 12px;
+      border: 1px solid var(--color-border);
+      background: var(--color-inset);
+      text-align: left;
+      cursor: pointer;
+      min-height: 0;
+      box-shadow: none;
+      white-space: normal;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .dv-mini-card:hover {
+      border-color: var(--rip-border);
+      background: var(--rip-soft);
+      color: var(--color-ink);
+    }
+    .dv-mini-card.selected {
+      border-color: var(--rip);
+      background: var(--rip-soft);
+      box-shadow: 0 0 0 1px var(--rip);
+    }
+    .dv-mini-card.changed {
+      border-color: var(--ok);
+    }
+    .dv-mini-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font: 700 12px/1.2 var(--font-mono);
+      color: var(--color-ink);
+    }
+    .dv-mini-vec {
+      font: 500 11px/1.45 var(--font-mono);
+      color: var(--color-muted);
+      word-break: break-all;
+    }
+
+    .change-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 185px;
+      overflow-y: auto;
+    }
+    .change-item {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--color-inset);
+      border-left: 3px solid var(--color-border-strong);
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--color-ink);
+    }
+    .change-item.updated {
+      background: var(--ok-soft);
+      border-left-color: var(--ok);
+    }
+    .change-item.warn {
+      background: var(--warn-soft);
+      border-left-color: var(--warn);
+    }
+    .change-item code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    /* Compare Mode */
+    .compare-view {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .compare-toolbar {
+      padding: 20px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .compare-toolbar p {
+      margin: 4px 0 0;
+      font-size: 14px;
+      color: var(--color-muted);
+    }
+    .compare-pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .compare-pane {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .compare-pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .compare-pane-head h2 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: -.02em;
+    }
+    .compare-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .metric-box {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--color-inset);
+      border: 1px solid var(--color-border);
+    }
+    .metric-box .k {
+      font-size: 11.5px;
+      color: var(--color-muted);
+    }
+    .metric-box .v {
+      margin-top: 2px;
+      font: 700 15px/1.3 var(--font-mono);
+      color: var(--color-ink);
+    }
+    .compare-path-note {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--color-inset);
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--color-ink);
+    }
+    .compare-table-card {
+      padding: 24px;
+    }
+    .compare-table-card h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+    }
+
+    /* Reference Details */
+    .ref-card {
+      padding: 4px 24px;
+    }
+    details.ref-details {
+      border-bottom: 1px solid var(--color-border);
+    }
+    details.ref-details:last-child {
+      border-bottom: 0;
+    }
+    details.ref-details summary {
+      cursor: pointer;
+      padding: 16px 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--color-ink);
+      list-style-position: inside;
+    }
+    .ref-body {
+      padding: 0 0 20px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .ref-box {
+      padding: 16px;
+      border-radius: 16px;
+      background: var(--color-inset);
+      border: 1px solid var(--color-border);
+    }
+    .ref-box h3 {
+      margin: 0 0 8px;
+      font-size: 15px;
+    }
+    .ref-box p, .ref-box li {
+      font-size: 13.5px;
+      line-height: 1.7;
+      color: var(--color-muted);
+      margin: 0 0 8px;
+    }
+    .ref-box ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+    .ref-box pre {
+      margin: 8px 0 0;
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      font: 400 12px/1.65 var(--font-mono);
+      color: var(--color-ink);
+      overflow-x: auto;
+    }
+
+    footer {
+      margin-top: 28px;
+      text-align: center;
+      font: 12px var(--font-mono);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (max-width: 920px) {
+      .stage-grid,
+      .ref-body {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .dv-mini-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 760px) {
+      .compare-pair {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @media (max-width: 600px) {
+      .toolbar-card,
+      .canvas-card,
+      .inspector-card,
+      .compare-toolbar,
+      .compare-pane,
+      .compare-table-card {
+        padding: 16px;
+      }
+      .ref-card {
+        padding: 4px 16px;
+      }
+      .mode-bar {
+        width: 100%;
+      }
+      .step-counter {
+        width: 100%;
+        margin-left: 0;
+      }
+      .compare-metrics {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .dv-mini-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body data-mode="rip">
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html"><span aria-hidden="true">←</span> 모든 시각화</a>
+    <h1>RIP (벨만-포드) &amp; OSPF (다익스트라)</h1>
+    <p class="subtitle">RIP는 이웃이 알려 준 홉 수로 경로를 고릅니다. OSPF는 링크 상태를 모아 비용이 가장 낮은 경로를 계산합니다.</p>
+    <div class="tabs mode-bar" role="tablist" aria-label="라우팅 학습 모드">
+      <button type="button" class="tab active" role="tab" aria-selected="true" data-mode="rip" id="tab-rip">RIP · 벨만-포드</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-mode="ospf" id="tab-ospf">OSPF · 다익스트라</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-mode="compare" id="tab-compare">한눈에 비교</button>
+    </div>
+  </header>
+
+  <!-- Interactive Simulation View (RIP / OSPF) -->
+  <div id="sim-view" class="workbench">
+    <section class="card toolbar-card" aria-label="시뮬레이션 제어">
+      <div class="toolbar-top">
+        <div class="field-group grow">
+          <label class="field-label" for="scenario-select">학습 시나리오</label>
+          <select id="scenario-select" class="select-input"></select>
+        </div>
+        <div class="field-group">
+          <span class="field-label" id="source-label">관찰할 라우터 (클릭 가능)</span>
+          <div class="router-pills" id="router-pills" role="group" aria-labelledby="source-label"></div>
+        </div>
+      </div>
+
+      <div class="playback-row" aria-label="단계 재생 제어">
+        <button type="button" id="btn-reset">처음</button>
+        <button type="button" id="btn-prev">← 이전</button>
+        <button type="button" id="btn-play">▶ 재생</button>
+        <button type="button" id="btn-next" class="primary">다음 →</button>
+        <label class="speed-box" for="speed-range">
+          <span>속도</span>
+          <input type="range" id="speed-range" min="1" max="5" step="1" value="3">
+        </label>
+        <span class="step-counter" id="step-counter" aria-live="polite">0 / 0</span>
+      </div>
+
+      <div class="scrubber-row">
+        <label for="step-scrubber" class="sr-only">단계 슬라이더</label>
+        <input type="range" id="step-scrubber" min="0" max="1" step="1" value="0">
+      </div>
+    </section>
+
+    <div class="stage-grid">
+      <!-- Left: Step Banner + SVG Graph -->
+      <section class="card canvas-card" aria-label="네트워크 토폴로지 시각화">
+        <div class="step-banner" aria-live="polite">
+          <div class="step-banner-head">
+            <span class="phase-pill" id="step-phase">초기화</span>
+            <h2 class="step-title" id="step-title"></h2>
+          </div>
+          <p class="step-desc" id="step-desc"></p>
+          <div class="step-formula" id="step-formula"></div>
+        </div>
+
+        <div class="svg-frame">
+          <svg id="topo-svg" class="topo-svg" viewBox="0 0 720 400" role="img" aria-label="라우터 네트워크 토폴로지"></svg>
+        </div>
+
+        <div class="legend-bar" id="legend-bar"></div>
+
+        <div class="interact-hint">
+          <span id="interact-hint-text"></span>
+          <button type="button" class="inline-link-btn" id="btn-reset-topo" hidden>토폴로지 원래대로</button>
+        </div>
+      </section>
+
+      <!-- Right: Inspector -->
+      <aside class="card inspector-card" aria-label="라우팅 테이블 및 알고리즘 상태">
+        <div id="inspector-content"></div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Side-by-Side Comparison View -->
+  <div id="compare-view" class="compare-view" hidden>
+    <section class="card compare-toolbar" aria-label="비교 대상 목적지 선택">
+      <div>
+        <h2 style="margin:0;font-size:18px;">같은 토폴로지, 다른 최단 경로</h2>
+        <p>출발 라우터 <strong>R1</strong>에서 목적지를 바꿔보며 <strong>RIP(홉 수 최소)</strong>와 <strong>OSPF(대역폭 비용 최소)</strong>가 왜 다른 경로를 고르는지 비교하세요.</p>
+      </div>
+      <div class="field-group">
+        <span class="field-label" id="compare-dest-label">목적지 라우터 선택 (R1 → ?)</span>
+        <div class="router-pills" id="compare-dest-pills" role="group" aria-labelledby="compare-dest-label"></div>
+      </div>
+    </section>
+
+    <div class="compare-pair">
+      <section class="card compare-pane">
+        <div class="compare-pane-head">
+          <h2 style="color:var(--rip);">RIP · 벨만-포드</h2>
+          <span class="badge badge-rip">기준: 홉 수 (Hop Count)</span>
+        </div>
+        <div class="svg-frame">
+          <svg id="compare-rip-svg" class="topo-svg" viewBox="0 0 720 400" role="img" aria-label="RIP 경로 비교 그래프"></svg>
+        </div>
+        <div class="compare-metrics" id="compare-rip-metrics"></div>
+        <div class="compare-path-note" id="compare-rip-note"></div>
+      </section>
+
+      <section class="card compare-pane">
+        <div class="compare-pane-head">
+          <h2 style="color:var(--ospf);">OSPF · 다익스트라</h2>
+          <span class="badge badge-ospf">기준: 비용 = 100Mbps / 대역폭</span>
+        </div>
+        <div class="svg-frame">
+          <svg id="compare-ospf-svg" class="topo-svg" viewBox="0 0 720 400" role="img" aria-label="OSPF 경로 비교 그래프"></svg>
+        </div>
+        <div class="compare-metrics" id="compare-ospf-metrics"></div>
+        <div class="compare-path-note" id="compare-ospf-note"></div>
+      </section>
+    </div>
+
+    <section class="card compare-table-card" aria-label="RIP과 OSPF 핵심 비교표">
+      <h2>RIP vs OSPF 핵심 정리</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>비교 항목</th>
+              <th>RIP (Routing Information Protocol)</th>
+              <th>OSPF (Open Shortest Path First)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>라우팅 방식</strong></td>
+              <td>거리 벡터 (Distance-Vector)</td>
+              <td>링크 상태 (Link-State)</td>
+            </tr>
+            <tr>
+              <td><strong>핵심 알고리즘</strong></td>
+              <td>벨만-포드 (Bellman-Ford)</td>
+              <td>다익스트라 (Dijkstra, SPF)</td>
+            </tr>
+            <tr>
+              <td><strong>경로 비용(메트릭)</strong></td>
+              <td>홉 수 (링크당 1, 최대 15 · <strong>16 = ∞ 도달 불가</strong>)</td>
+              <td>대역폭 기반 비용 (<code>기준 대역폭 / 링크 대역폭</code>)</td>
+            </tr>
+            <tr>
+              <td><strong>정보 교환 범위</strong></td>
+              <td><strong>직접 이웃</strong>에게 자신의 전체 라우팅 테이블 주기적 전송 (30초)</td>
+              <td><strong>전체 영역(Area)</strong>에 링크 상태(LSA) 플러딩 → 모든 라우터가 동일한 LSDB 보유</td>
+            </tr>
+            <tr>
+              <td><strong>네트워크 시야</strong></td>
+              <td>지역적 시야 ("이웃이 알려준 소문으로 판단")</td>
+              <td>전역적 시야 ("전체 지도를 보고 스스로 최단 경로 계산")</td>
+            </tr>
+            <tr>
+              <td><strong>수렴 속도 · 루프</strong></td>
+              <td>느림 · 장애 시 <strong>무한대 카운팅</strong> 발생 가능 (Split Horizon / Poison Reverse로 완화)</td>
+              <td>빠름 · 변경된 LSA만 즉시 전파 후 SPF 트리 재계산 (루프 없음)</td>
+            </tr>
+            <tr>
+              <td><strong>전송 계층 / 규모</strong></td>
+              <td>UDP 포트 520 · 소규모 네트워크</td>
+              <td>IP 프로토콜 번호 89 · 중·대규모 네트워크 (Area 계층화)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Collapsible Algorithm Reference -->
+  <section class="card ref-card" style="margin-top:20px;" aria-label="알고리즘 수식과 학습 포인트">
+    <details class="ref-details">
+      <summary>핵심 수식과 의사코드 (벨만-포드 vs 다익스트라)</summary>
+      <div class="ref-body">
+        <div class="ref-box">
+          <h3 style="color:var(--rip);">RIP · 벨만-포드 (Distance-Vector)</h3>
+          <p>라우터 x는 전체 지도를 모릅니다. 이웃 v가 보내온 거리 벡터 <code>D_v(y)</code>를 받아 자신의 링크 비용 <code>c(x, v) = 1</code>을 더한 뒤, 더 짧으면 갱신합니다.</p>
+          <pre>D_x(y) = min over neighbor v { c(x, v) + D_v(y) }
+
+# 각 라운드마다 (RIP: 기본 30초 주기)
+for each neighbor v of x:
+  receive vector D_v from v
+  for each destination y:
+    candidate = min(16, 1 + D_v[y])
+    if candidate &lt; D_x[y] or nextHop[y] == v:
+      D_x[y] = candidate
+      nextHop[y] = v</pre>
+        </div>
+        <div class="ref-box">
+          <h3 style="color:var(--ospf);">OSPF · 다익스트라 (Link-State)</h3>
+          <p>먼저 LSA 플러딩으로 모든 링크 비용이 담긴 <strong>LSDB</strong>를 완성합니다. 그다음 출발 노드 s에서 가장 가까운 미확정 노드를 하나씩 확정(<code>N'</code>)하며 이웃을 완화(Relax)합니다.</p>
+          <pre>N' = {},  D[s] = 0,  D[v] = ∞ (v ≠ s)
+
+while N' != all nodes:
+  u = unvisited node with minimum D[u]
+  add u to N'
+  for each neighbor v of u (v not in N'):
+    if D[u] + cost(u, v) &lt; D[v]:
+      D[v] = D[u] + cost(u, v)
+      prev[v] = u</pre>
+        </div>
+      </div>
+    </details>
+    <details class="ref-details">
+      <summary>자주 헷갈리는 시험·면접 포인트</summary>
+      <div class="ref-body">
+        <div class="ref-box">
+          <h3>왜 RIP은 최대 홉 수가 15일까?</h3>
+          <ul>
+            <li>링크 장애로 <strong>무한대 카운팅(Count-to-Infinity)</strong> 루프가 생겼을 때 숫자가 영원히 커지는 것을 막기 위해 <strong>16을 무한대(도달 불가)</strong>로 제한합니다.</li>
+            <li>그래서 RIP은 홉 수가 15를 넘는 대규모 망에는 적합하지 않습니다.</li>
+            <li><strong>Split Horizon</strong>은 경로를 배운 이웃에게 그 경로를 다시 광고하지 않고, <strong>Poison Reverse</strong>는 비용을 <code>16(∞)</code>으로 표시해 되돌려 보내 루프를 끊습니다.</li>
+          </ul>
+        </div>
+        <div class="ref-box">
+          <h3>OSPF에서 다익스트라는 언제 실행될까?</h3>
+          <ul>
+            <li>라우터들이 먼저 <strong>Hello 패킷</strong>으로 이웃을 찾고, <strong>LSA(Link-State Advertisement)</strong>를 플러딩해 <strong>LSDB</strong>를 동기화합니다.</li>
+            <li>각 라우터는 동일한 LSDB를 바탕으로 <strong>자기 자신을 루트</strong>로 하는 다익스트라(SPF) 알고리즘을 독립적으로 실행해 포워딩 테이블을 만듭니다.</li>
+            <li>링크 상태가 바뀌면 전체 테이블이 아니라 <strong>바뀐 LSA만 즉시 플러딩</strong>하므로 수렴이 매우 빠릅니다.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <footer>rip (bellman-ford) · ospf (dijkstra) · interactive routing visualizer · ← / → 단계 이동 · space 재생</footer>
+</main>
+
+<script src="../svg.js"></script>
+<script>
+(() => {
+  const INF_RIP = 16;
+  const INF_OSPF = Infinity;
+
+  // ─── Topologies ──────────────────────────────────────────────────────────
+  const BASE_NODES = [
+    { id: 'R1', x: 85,  y: 205 },
+    { id: 'R2', x: 235, y: 85  },
+    { id: 'R3', x: 340, y: 325 },
+    { id: 'R4', x: 435, y: 85  },
+    { id: 'R5', x: 575, y: 175 },
+    { id: 'R6', x: 625, y: 315 },
+  ];
+
+  const BASE_EDGES = [
+    { id: 'R1-R2', u: 'R1', v: 'R2', cost: 1,  bw: '100M', down: false },
+    { id: 'R1-R3', u: 'R1', v: 'R3', cost: 10, bw: '10M',  down: false },
+    { id: 'R2-R4', u: 'R2', v: 'R4', cost: 2,  bw: '50M',  down: false },
+    { id: 'R2-R3', u: 'R2', v: 'R3', cost: 5,  bw: '20M',  down: false },
+    { id: 'R4-R3', u: 'R4', v: 'R3', cost: 4,  bw: '25M',  down: false },
+    { id: 'R4-R5', u: 'R4', v: 'R5', cost: 1,  bw: '100M', down: false },
+    { id: 'R5-R6', u: 'R5', v: 'R6', cost: 2,  bw: '50M',  down: false },
+    { id: 'R3-R6', u: 'R3', v: 'R6', cost: 10, bw: '10M',  down: false },
+  ];
+
+  const LINE_NODES = [
+    { id: 'R1', x: 130, y: 200 },
+    { id: 'R2', x: 360, y: 200 },
+    { id: 'R3', x: 590, y: 200 },
+  ];
+
+  const LINE_EDGES = [
+    { id: 'R1-R2', u: 'R1', v: 'R2', cost: 1, bw: '100M', down: false },
+    { id: 'R2-R3', u: 'R2', v: 'R3', cost: 1, bw: '100M', down: false },
+  ];
+
+  const COST_PRESETS = [
+    { cost: 1,  bw: '100M' },
+    { cost: 2,  bw: '50M'  },
+    { cost: 5,  bw: '20M'  },
+    { cost: 10, bw: '10M'  },
+  ];
+
+  const SCENARIOS = {
+    rip: [
+      { id: 'rip-basic', label: '기본 수렴 · 6개 라우터 (거리 벡터 교환)' },
+      { id: 'rip-c2i',   label: '링크 장애 · 무한대 카운팅 (Count-to-Infinity)' },
+      { id: 'rip-pr',    label: '링크 장애 해결 · Split Horizon + Poison Reverse' },
+    ],
+    ospf: [
+      { id: 'ospf-basic', label: '기본 동작 · LSA 플러딩 → 다익스트라 SPF 트리' },
+      { id: 'ospf-fail',  label: '링크 장애 복구 · R4—R5 단절 후 즉시 재계산' },
+    ],
+  };
+
+  // ─── App State ───────────────────────────────────────────────────────────
+  const state = {
+    mode: 'rip',             // 'rip' | 'ospf' | 'compare'
+    ripScenario: 'rip-basic',
+    ospfScenario: 'ospf-basic',
+    selectedRouter: 'R1',
+    compareDest: 'R6',
+    customEdges: cloneEdges(BASE_EDGES),
+    topoEdited: false,
+    steps: [],
+    stepIdx: 0,
+    playing: false,
+    timer: null,
+  };
+
+  function cloneEdges(edges) {
+    return edges.map(e => ({ ...e }));
+  }
+
+  function edgeKey(a, b) {
+    return a < b ? `${a}-${b}` : `${b}-${a}`;
+  }
+
+  function getNeighbors(nodes, edges, id) {
+    const out = [];
+    for (const e of edges) {
+      if (e.down) continue;
+      if (e.u === id) out.push({ id: e.v, cost: e.cost, edge: e });
+      else if (e.v === id) out.push({ id: e.u, cost: e.cost, edge: e });
+    }
+    return out.sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  function fmtRip(v) {
+    return v >= INF_RIP ? '∞ (16)' : `${v}`;
+  }
+
+  function fmtOspf(v) {
+    return v === INF_OSPF ? '∞' : `${v}`;
+  }
+
+  function ga(id) {
+    return /[136]$/.test(id) ? `${id}이` : `${id}가`;
+  }
+
+  function eun(id) {
+    return /[136]$/.test(id) ? `${id}은` : `${id}는`;
+  }
+
+  function reul(id) {
+    return /[136]$/.test(id) ? `${id}을` : `${id}를`;
+  }
+
+  // ─── RIP Step Builders ───────────────────────────────────────────────────
+  function cloneTables(tables) {
+    const out = {};
+    for (const [r, t] of Object.entries(tables)) {
+      out[r] = {};
+      for (const [d, entry] of Object.entries(t)) {
+        out[r][d] = { ...entry };
+      }
+    }
+    return out;
+  }
+
+  function buildRipBasicSteps(nodes, edges) {
+    const ids = nodes.map(n => n.id);
+    const tables = {};
+    for (const u of ids) {
+      tables[u] = {};
+      for (const d of ids) {
+        tables[u][d] = u === d
+          ? { dist: 0, next: '-', status: 'self' }
+          : { dist: INF_RIP, next: '-', status: 'inf' };
+      }
+      for (const nb of getNeighbors(nodes, edges, u)) {
+        tables[u][nb.id] = { dist: 1, next: nb.id, status: 'direct' };
+      }
+    }
+
+    const steps = [];
+    steps.push({
+      kind: 'rip',
+      round: 0,
+      phase: '초기화 (Round 0)',
+      phaseClass: 'rip',
+      title: '직접 연결된 이웃만 알고 시작합니다',
+      desc: 'RIP 라우터는 전체 네트워크 지도를 모릅니다. 처음에는 자기 자신(0홉)과 직접 연결된 이웃(1홉)만 테이블에 기록하고, 나머지는 도달 불가(∞)로 둡니다.',
+      formula: 'D_x(x) = 0,  직접 이웃 v에 대해 D_x(v) = 1,  그 외 D_x(y) = ∞ (16)',
+      nodes,
+      edges: cloneEdges(edges),
+      tables: cloneTables(tables),
+      activeEdges: [],
+      exchanging: false,
+      changesByRouter: {},
+      changedRouters: [],
+      converged: false,
+    });
+
+    for (let round = 1; round <= 10; round++) {
+      const prevTables = cloneTables(tables);
+      const nextTables = cloneTables(tables);
+      const changesByRouter = {};
+      const changedRouters = [];
+      let anyChange = false;
+
+      // Exchange step (optional clear visualization of updates happening)
+      for (const u of ids) {
+        const changes = [];
+        const nbs = getNeighbors(nodes, edges, u);
+        for (const d of ids) {
+          if (d === u) continue;
+          // Evaluate Bellman-Ford over all neighbors' previous vectors
+          let bestDist = prevTables[u][d].dist;
+          let bestNext = prevTables[u][d].next;
+          let bestVia = null;
+          let oldDist = prevTables[u][d].dist;
+
+          // First check if current next hop changed its advertised cost
+          if (bestNext !== '-') {
+            const nbEntry = prevTables[bestNext]?.[d];
+            if (nbEntry) {
+              const viaCurrent = Math.min(INF_RIP, 1 + nbEntry.dist);
+              bestDist = viaCurrent;
+            }
+          }
+
+          for (const nb of nbs) {
+            const adv = prevTables[nb.id][d].dist;
+            const cand = Math.min(INF_RIP, 1 + adv);
+            if (cand < bestDist) {
+              bestDist = cand;
+              bestNext = nb.id;
+              bestVia = nb.id;
+            }
+          }
+
+          if (bestDist >= INF_RIP) {
+            bestDist = INF_RIP;
+            bestNext = '-';
+          }
+
+          if (bestDist !== oldDist || bestNext !== prevTables[u][d].next) {
+            anyChange = true;
+            nextTables[u][d] = { dist: bestDist, next: bestNext, status: 'updated', prevDist: oldDist };
+            changes.push({
+              dest: d,
+              via: bestVia || bestNext,
+              oldDist,
+              newDist: bestDist,
+              advDist: bestNext !== '-' ? prevTables[bestNext][d].dist : INF_RIP,
+            });
+          } else {
+            nextTables[u][d] = {
+              ...prevTables[u][d],
+              status: prevTables[u][d].dist === INF_RIP ? 'inf' : (prevTables[u][d].dist === 1 ? 'direct' : 'keep'),
+            };
+          }
+        }
+        if (changes.length) {
+          changesByRouter[u] = changes;
+          changedRouters.push(u);
+        }
+      }
+
+      for (const u of ids) tables[u] = nextTables[u];
+
+      const activeEdges = edges.filter(e => !e.down).map(e => e.id);
+      if (!anyChange) {
+        steps.push({
+          kind: 'rip',
+          round,
+          phase: '수렴 완료',
+          phaseClass: 'ok',
+          title: `Round ${round} · 더 이상 갱신 없음 (수렴 완료)`,
+          desc: '모든 라우터가 이웃과 거리 벡터를 다시 교환했지만 어떤 경로도 짧아지지 않았습니다. 네트워크 전체가 안정적으로 수렴했습니다.',
+          formula: '모든 라우터 x, 목적지 y에 대해 D_x(y) 변화 없음 → <span class="hl-ok">수렴(Convergence) 완료</span>',
+          nodes,
+          edges: cloneEdges(edges),
+          tables: cloneTables(tables),
+          activeEdges: [],
+          exchanging: false,
+          changesByRouter: {},
+          changedRouters: [],
+          converged: true,
+        });
+        break;
+      }
+
+      const sampleRouter = changedRouters.includes('R1') ? 'R1' : changedRouters[0];
+      const sample = changesByRouter[sampleRouter][0];
+      steps.push({
+        kind: 'rip',
+        round,
+        phase: `Round ${round} · 거리 벡터 교환`,
+        phaseClass: 'rip',
+        title: `이웃의 테이블을 받아 ${changedRouters.length}개 라우터가 경로를 갱신했습니다`,
+        desc: `각 라우터가 이웃에게 자신의 거리 벡터를 전달했습니다. 이웃을 거쳐 가는 비용(1 + 이웃의 홉 수)이 기존보다 작으면 벨만-포드 식으로 테이블을 갱신합니다.`,
+        formula: `예) ${sampleRouter} → ${sample.dest}: 1 + D_${sample.via}(${sample.dest}) = 1 + ${sample.advDist} = <span class="hl-ok">${sample.newDist}홉</span> &lt; 기존 ${fmtRip(sample.oldDist)} (다음 홉: ${sample.via})`,
+        nodes,
+        edges: cloneEdges(edges),
+        tables: cloneTables(tables),
+        activeEdges,
+        exchanging: true,
+        changesByRouter,
+        changedRouters,
+        converged: false,
+      });
+    }
+
+    return steps;
+  }
+
+  function buildRipFailureSteps(withPoisonReverse) {
+    const nodes = LINE_NODES;
+    const edgesUp = cloneEdges(LINE_EDGES);
+    const edgesDown = cloneEdges(LINE_EDGES).map(e => e.id === 'R2-R3' ? { ...e, down: true } : e);
+
+    // Initial converged state before failure
+    const initTables = {
+      R1: {
+        R1: { dist: 0, next: '-', status: 'self' },
+        R2: { dist: 1, next: 'R2', status: 'direct' },
+        R3: { dist: 2, next: 'R2', status: 'keep' },
+      },
+      R2: {
+        R1: { dist: 1, next: 'R1', status: 'direct' },
+        R2: { dist: 0, next: '-', status: 'self' },
+        R3: { dist: 1, next: 'R3', status: 'direct' },
+      },
+      R3: {
+        R1: { dist: 2, next: 'R2', status: 'keep' },
+        R2: { dist: 1, next: 'R2', status: 'direct' },
+        R3: { dist: 0, next: '-', status: 'self' },
+      },
+    };
+
+    const steps = [];
+    steps.push({
+      kind: 'rip',
+      round: 0,
+      phase: '장애 이전 (정상 수렴)',
+      phaseClass: 'ok',
+      title: 'R1 — R2 — R3 직선 망이 정상 수렴된 상태',
+      desc: 'R2는 R3까지 1홉(직접), R1은 R2를 거쳐 R3까지 2홉으로 알고 있습니다. 이제 R2—R3 링크에 장애가 발생합니다.',
+      formula: '현재 상태: D_R2(R3) = 1 (다음 홉 R3),  D_R1(R3) = 2 (다음 홉 R2)',
+      nodes,
+      edges: edgesUp,
+      tables: cloneTables(initTables),
+      activeEdges: [],
+      exchanging: false,
+      changesByRouter: {},
+      changedRouters: [],
+      converged: false,
+      focusDest: 'R3',
+    });
+
+    // Step 1: Link R2-R3 breaks
+    const tFail = cloneTables(initTables);
+    tFail.R2.R3 = { dist: INF_RIP, next: '-', status: 'warn', prevDist: 1 };
+    tFail.R3.R1 = { dist: INF_RIP, next: '-', status: 'warn', prevDist: 2 };
+    tFail.R3.R2 = { dist: INF_RIP, next: '-', status: 'warn', prevDist: 1 };
+
+    steps.push({
+      kind: 'rip',
+      round: 1,
+      phase: '링크 장애 발생',
+      phaseClass: 'warn',
+      title: 'R2—R3 링크가 끊어져 R2가 R3를 ∞(16)으로 표시합니다',
+      desc: 'R2는 직접 연결된 R2—R3 링크 장애를 감지해 R3까지의 거리를 16(도달 불가)으로 바꿉니다. 하지만 R1은 아직 이 사실을 모르고 R3까지 2홉이라고 기억하고 있습니다.',
+      formula: 'R2—R3 단절 → <span class="hl-warn">D_R2(R3) = ∞ (16)</span> · 아직 R1의 D_R1(R3) = 2 (다음 홉 R2)',
+      nodes,
+      edges: edgesDown,
+      tables: cloneTables(tFail),
+      activeEdges: [],
+      exchanging: false,
+      changesByRouter: {
+        R2: [{ dest: 'R3', via: '-', oldDist: 1, newDist: INF_RIP, note: '직접 링크 단절 감지 → ∞(16)' }],
+      },
+      changedRouters: ['R2'],
+      converged: false,
+      focusDest: 'R3',
+    });
+
+    if (withPoisonReverse) {
+      // Step 2: Poison Reverse exchange
+      const tPR = cloneTables(tFail);
+      tPR.R1.R3 = { dist: INF_RIP, next: '-', status: 'updated', prevDist: 2 };
+      tPR.R2.R3 = { dist: INF_RIP, next: '-', status: 'keep' };
+
+      steps.push({
+        kind: 'rip',
+        round: 2,
+        phase: 'Poison Reverse 적용',
+        phaseClass: 'ok',
+        title: 'R1이 R2에게 R3 = ∞(16)으로 되돌려 보내 루프를 차단합니다',
+        desc: 'R1은 R3 경로를 R2에게서 배웠기 때문에, Split Horizon + Poison Reverse 규칙에 따라 R2 방향으로는 R3의 비용을 16(∞)으로 광고합니다. 덕분에 R2는 잘못된 우회 경로를 믿지 않고, R1도 R2의 ∞(16) 통지를 받아 즉시 도달 불가로 갱신합니다.',
+        formula: 'R1 → R2 광고: <span class="hl-ok">D_R1(R3) = 16(∞)</span> (Poison Reverse) · R2 → R1 광고: D_R2(R3) = 16(∞) → <span class="hl-ok">1라운드 만에 수렴!</span>',
+        nodes,
+        edges: edgesDown,
+        tables: cloneTables(tPR),
+        activeEdges: ['R1-R2'],
+        exchanging: true,
+        packetHint: { from: 'R1', to: 'R2', text: 'R3: ∞ (Poison)' },
+        changesByRouter: {
+          R1: [{ dest: 'R3', via: 'R2', oldDist: 2, newDist: INF_RIP, note: 'R2로부터 R3=∞ 수신 → 즉시 도달 불가 반영' }],
+          R2: [{ dest: 'R3', via: 'R1', oldDist: INF_RIP, newDist: INF_RIP, note: 'R1이 ∞(Poison)으로 광고 → 거짓 경로 무시!' }],
+        },
+        changedRouters: ['R1'],
+        converged: true,
+        focusDest: 'R3',
+      });
+      return steps;
+    }
+
+    // Count-to-Infinity (no Split Horizon): R1 & R2 bounce 2 -> 3 -> 4 -> ... -> 16
+    let cur = cloneTables(tFail);
+    let sender = 'R1';
+    let receiver = 'R2';
+    let advVal = 2;
+    let round = 2;
+
+    while (advVal < INF_RIP) {
+      const next = cloneTables(cur);
+      const newVal = Math.min(INF_RIP, advVal + 1);
+      const reachedInf = newVal >= INF_RIP;
+      const oldVal = cur[receiver].R3.dist;
+
+      next[receiver].R3 = {
+        dist: newVal,
+        next: reachedInf ? '-' : sender,
+        status: reachedInf ? 'ok' : 'warn',
+        prevDist: oldVal,
+      };
+      next[sender].R3 = { ...cur[sender].R3, status: 'keep' };
+
+      const isLoopStart = round === 2;
+      const title = reachedInf
+        ? `${ga(receiver)} 결국 16(∞)에 도달해 루프가 끝납니다`
+        : isLoopStart
+          ? `루프 시작! R1의 옛날 정보(2홉)를 받은 R2가 R3를 3홉으로 착각합니다`
+          : `핑퐁 반복: ${ga(sender)} 보낸 ${advVal}홉을 보고 ${ga(receiver)} ${newVal}홉으로 올립니다`;
+
+      const desc = reachedInf
+        ? `${ga(sender)} 보낸 15홉에 1을 더하면 RIP의 무한대 기준인 16이 됩니다. 이제서야 ${eun(receiver)} R3가 도달 불가임을 깨닫습니다.`
+        : isLoopStart
+          ? `Split Horizon이 없으므로 R1이 "나 R3까지 2홉이야!"라고 R2에게 보냅니다. R2는 R1의 경로가 사실 자기 자신을 거친다는 걸 모른 채 R1을 다음 홉으로 삼아 3홉으로 갱신합니다. (R1 ↔ R2 패킷 루프 발생!)`
+          : `${eun(receiver)} R3로 가는 다음 홉이 ${sender}이므로, ${sender}의 거리(${advVal})에 1을 더해 ${newVal}홉으로 올립니다. 이렇게 좋은 소식은 빠르지만 나쁜 소식은 매우 느리게 전파됩니다.`;
+
+      steps.push({
+        kind: 'rip',
+        round,
+        phase: reachedInf ? '16(∞) 도달 · 루프 종료' : `무한대 카운팅 (${newVal} / 16)`,
+        phaseClass: reachedInf ? 'ok' : 'warn',
+        title,
+        desc,
+        formula: reachedInf
+          ? `${sender} → ${receiver} 광고 (R3=${advVal}) → 1 + ${advVal} = <span class="hl-ok">16 (∞ 도달 불가)</span>`
+          : `${sender} → ${receiver} 광고 (R3=${advVal}) → D_${receiver}(R3) = 1 + ${advVal} = <span class="hl-warn">${newVal}홉</span> (다음 홉: ${sender} · 루프!)`,
+        nodes,
+        edges: edgesDown,
+        tables: cloneTables(next),
+        activeEdges: ['R1-R2'],
+        exchanging: true,
+        packetHint: { from: sender, to: receiver, text: `R3: ${advVal}홉` },
+        changesByRouter: {
+          [receiver]: [{
+            dest: 'R3',
+            via: sender,
+            oldDist: oldVal,
+            newDist: newVal,
+            note: reachedInf ? '1 + 15 = 16(∞) → 도달 불가 확정' : `${sender}의 ${advVal}홉을 믿고 ${newVal}홉으로 증가`,
+          }],
+        },
+        changedRouters: [receiver],
+        converged: false,
+        focusDest: 'R3',
+      });
+
+      cur = next;
+      advVal = newVal;
+      [sender, receiver] = [receiver, sender];
+      round++;
+    }
+
+    // Final step: the other router also learns 16
+    const finalT = cloneTables(cur);
+    const lastReceiver = receiver;
+    const lastSender = sender;
+    const oldLast = finalT[lastReceiver].R3.dist;
+    finalT[lastReceiver].R3 = { dist: INF_RIP, next: '-', status: 'ok', prevDist: oldLast };
+    steps.push({
+      kind: 'rip',
+      round,
+      phase: '수렴 완료 (지연됨)',
+      phaseClass: 'ok',
+      title: `총 ${round - 1}번의 교환 끝에 두 라우터 모두 ∞(16)로 수렴`,
+      desc: `${ga(lastSender)} ∞(16)을 알리면서 ${lastReceiver}도 R3를 도달 불가로 확정합니다. 이처럼 Split Horizon / Poison Reverse가 없으면 장애 수렴에 수많은 라운드가 낭비됩니다.`,
+      formula: `D_R1(R3) = ∞ (16),  D_R2(R3) = ∞ (16) → <span class="hl-ok">뒤늦게 수렴 완료</span>`,
+      nodes,
+      edges: edgesDown,
+      tables: cloneTables(finalT),
+      activeEdges: ['R1-R2'],
+      exchanging: true,
+      packetHint: { from: lastSender, to: lastReceiver, text: 'R3: ∞ (16)' },
+      changesByRouter: {
+        [lastReceiver]: [{ dest: 'R3', via: lastSender, oldDist: oldLast, newDist: INF_RIP, note: '∞(16) 수신 후 최종 수렴' }],
+      },
+      changedRouters: [lastReceiver],
+      converged: true,
+      focusDest: 'R3',
+    });
+
+    return steps;
+  }
+
+  // ─── OSPF Step Builders ──────────────────────────────────────────────────
+  function computeFirstHop(source, dest, prev) {
+    if (dest === source) return '-';
+    if (!prev[dest]) return '-';
+    let cur = dest;
+    let guard = 0;
+    while (prev[cur] && prev[cur] !== source && guard < 20) {
+      cur = prev[cur];
+      guard++;
+    }
+    return prev[cur] === source ? cur : '-';
+  }
+
+  function computePathNodes(source, dest, prev) {
+    if (dest === source) return [source];
+    if (!prev[dest]) return [];
+    const path = [];
+    let cur = dest;
+    let guard = 0;
+    while (cur && guard < 20) {
+      path.push(cur);
+      if (cur === source) break;
+      cur = prev[cur];
+      guard++;
+    }
+    return path[path.length - 1] === source ? path.reverse() : [];
+  }
+
+  function buildOspfSteps(nodes, edges, source, isFailureScenario = false) {
+    const ids = nodes.map(n => n.id);
+    const activeEdges = edges.filter(e => !e.down);
+    const steps = [];
+
+    if (isFailureScenario) {
+      const upEdges = cloneEdges(edges).map(e => ({ ...e, down: false }));
+      const before = runDijkstraFinal(nodes, upEdges, source);
+      steps.push({
+        kind: 'ospf',
+        stage: 'before-fail',
+        phase: '장애 이전 (기존 SPF 트리)',
+        phaseClass: 'ok',
+        title: `정상 상태: ${ga(source)} R4—R5 고속 링크를 통해 최단 경로를 사용 중`,
+        desc: '모든 라우터가 동일한 LSDB를 가지고 있습니다. R1 → R6 경로는 R1—R2—R4—R5—R6 (총 비용 6)입니다. 이제 R4—R5 링크가 끊어집니다.',
+        formula: '기존 최단 경로: R1 → R2(1) → R4(3) → R5(4) → R6(<span class="hl-ok">6</span>)',
+        nodes,
+        edges: upEdges,
+        source,
+        lsdbEdges: upEdges,
+        dist: before.dist,
+        prev: before.prev,
+        settled: before.settled,
+        sptEdges: before.sptEdges,
+        current: null,
+        examiningEdges: [],
+        relaxLogs: [],
+        pq: [],
+        flooding: false,
+      });
+
+      steps.push({
+        kind: 'ospf',
+        stage: 'lsa-fail',
+        phase: '1단계 · 긴급 LSA 플러딩',
+        phaseClass: 'warn',
+        title: 'R4—R5 링크 단절 감지 → 바뀐 LSA를 망 전체에 즉시 플러딩',
+        desc: 'RIP처럼 30초 주기를 기다리며 이웃 소문을 주고받지 않습니다. R4와 R5가 링크 장애를 즉시 감지해 갱신된 LSA를 모든 라우터에 전파하고, 모든 라우터가 LSDB에서 R4—R5를 제거합니다.',
+        formula: '<span class="hl-warn">LSA 갱신: R4—R5 링크 DOWN</span> → 전체 라우터 LSDB 동기화 완료 → 다익스트라 재실행 준비',
+        nodes,
+        edges: cloneEdges(edges),
+        source,
+        lsdbEdges: activeEdges,
+        dist: Object.fromEntries(ids.map(id => [id, id === source ? 0 : INF_OSPF])),
+        prev: Object.fromEntries(ids.map(id => [id, null])),
+        settled: [],
+        sptEdges: [],
+        current: null,
+        examiningEdges: [],
+        relaxLogs: [],
+        pq: [{ id: source, d: 0 }],
+        flooding: true,
+      });
+    } else {
+      // Phase 1: LSA Flooding -> LSDB
+      steps.push({
+        kind: 'ospf',
+        stage: 'lsa-init',
+        phase: '1단계 · LSA 플러딩',
+        phaseClass: 'ospf',
+        title: '모든 라우터가 자신의 링크 상태(LSA)를 망 전체에 전파합니다',
+        desc: 'OSPF는 경로 계산 전에 먼저 전체 지도를 모읍니다. 각 라우터가 자신과 연결된 링크 및 대역폭 비용 정보를 LSA 패킷으로 플러딩해 모든 라우터가 동일한 LSDB(링크 상태 데이터베이스)를 구축합니다.',
+        formula: 'OSPF 링크 비용 = 기준 대역폭(100 Mbps) / 링크 대역폭  ·  예) 100M→1, 50M→2, 20M→5, 10M→10',
+        nodes,
+        edges: cloneEdges(edges),
+        source,
+        lsdbEdges: activeEdges,
+        dist: Object.fromEntries(ids.map(id => [id, id === source ? 0 : INF_OSPF])),
+        prev: Object.fromEntries(ids.map(id => [id, null])),
+        settled: [],
+        sptEdges: [],
+        current: null,
+        examiningEdges: [],
+        relaxLogs: [],
+        pq: [],
+        flooding: true,
+      });
+    }
+
+    // Phase 2: Dijkstra SPF
+    const dist = Object.fromEntries(ids.map(id => [id, id === source ? 0 : INF_OSPF]));
+    const prev = Object.fromEntries(ids.map(id => [id, null]));
+    const settled = [];
+    const sptEdges = [];
+
+    const getPQ = () => ids
+      .filter(id => !settled.includes(id) && dist[id] < INF_OSPF)
+      .map(id => ({ id, d: dist[id] }))
+      .sort((a, b) => a.d - b.d || a.id.localeCompare(b.id));
+
+    steps.push({
+      kind: 'ospf',
+      stage: 'dijkstra-init',
+      phase: '2단계 · 다익스트라 초기화',
+      phaseClass: 'ospf',
+      title: `완성된 LSDB 위에서 ${reul(source)} 출발점으로 다익스트라 시작`,
+      desc: `확정 집합 N'은 비어 있고, 출발 라우터 ${source}의 거리만 0, 나머지는 ∞로 초기화합니다. 이제 후보 큐에서 비용이 가장 작은 라우터를 하나씩 꺼내 확정합니다.`,
+      formula: `N' = ∅,  D(${source}) = 0,  나머지 D(v) = ∞`,
+      nodes,
+      edges: cloneEdges(edges),
+      source,
+      lsdbEdges: activeEdges,
+      dist: { ...dist },
+      prev: { ...prev },
+      settled: [...settled],
+      sptEdges: [...sptEdges],
+      current: null,
+      examiningEdges: [],
+      relaxLogs: [],
+      pq: getPQ(),
+      flooding: false,
+    });
+
+    while (settled.length < ids.length) {
+      const pqBefore = getPQ();
+      if (pqBefore.length === 0) break;
+
+      const u = pqBefore[0].id;
+      settled.push(u);
+      if (prev[u]) {
+        sptEdges.push(edgeKey(prev[u], u));
+      }
+
+      const nbs = getNeighbors(nodes, edges, u).filter(nb => !settled.includes(nb.id));
+      const relaxLogs = [];
+      const examiningEdges = [];
+      const updatedNodes = [];
+
+      for (const nb of nbs) {
+        examiningEdges.push({ edgeId: nb.edge.id, to: nb.id, updated: false });
+        const oldD = dist[nb.id];
+        const cand = dist[u] + nb.cost;
+        if (cand < oldD) {
+          dist[nb.id] = cand;
+          prev[nb.id] = u;
+          updatedNodes.push(nb.id);
+          examiningEdges[examiningEdges.length - 1].updated = true;
+          relaxLogs.push({
+            u, v: nb.id, cost: nb.cost, du: dist[u], oldD, cand, updated: true,
+          });
+        } else {
+          relaxLogs.push({
+            u, v: nb.id, cost: nb.cost, du: dist[u], oldD, cand, updated: false,
+          });
+        }
+      }
+
+      const pqAfter = getPQ();
+      const updatedSummary = relaxLogs.filter(r => r.updated);
+      const keptSummary = relaxLogs.filter(r => !r.updated);
+
+      let desc = `후보 큐에서 누적 비용이 가장 작은 노드 ${reul(u)} (비용 ${dist[u]}) 선택해 확정 집합 N'에 추가했습니다.`;
+      if (relaxLogs.length === 0) {
+        desc += ' 미확정 이웃이 없어 바로 다음 후보로 넘어갑니다.';
+      } else {
+        const parts = [];
+        if (updatedSummary.length) {
+          parts.push(updatedSummary.map(r => `${r.v}(${fmtOspf(r.oldD)}→${r.cand})`).join(', ') + ' 갱신');
+        }
+        if (keptSummary.length) {
+          parts.push(keptSummary.map(r => `${r.v}(${r.cand}≥${r.oldD} 유지)`).join(', '));
+        }
+        desc += ' 이웃 완화 결과: ' + parts.join(' · ') + '.';
+      }
+
+      let formula;
+      if (relaxLogs.length === 0) {
+        formula = `확정: <span class="hl-ok">${u} (비용 ${dist[u]})</span> · 검사할 미확정 이웃 없음`;
+      } else {
+        formula = relaxLogs.map(r => {
+          if (r.updated) {
+            return `D(${r.v}): ${r.du}+${r.cost} = <span class="hl-ok">${r.cand}</span> &lt; ${fmtOspf(r.oldD)} (갱신)`;
+          }
+          return `D(${r.v}): ${r.du}+${r.cost} = ${r.cand} ≥ ${fmtOspf(r.oldD)} (유지)`;
+        }).join('  |  ');
+      }
+
+      steps.push({
+        kind: 'ospf',
+        stage: 'dijkstra-step',
+        phase: `확정 ${settled.length}/${ids.length} · ${u} 선택`,
+        phaseClass: 'ospf',
+        title: `${u} 확정 (누적 비용 ${dist[u]}) 및 이웃 완화(Relax)`,
+        desc,
+        formula,
+        nodes,
+        edges: cloneEdges(edges),
+        source,
+        lsdbEdges: activeEdges,
+        dist: { ...dist },
+        prev: { ...prev },
+        settled: [...settled],
+        sptEdges: [...sptEdges],
+        current: u,
+        updatedNodes,
+        examiningEdges,
+        relaxLogs,
+        pq: pqAfter,
+        flooding: false,
+      });
+    }
+
+    steps.push({
+      kind: 'ospf',
+      stage: 'done',
+      phase: 'SPF 트리 완성',
+      phaseClass: 'ok',
+      title: `${source} 기준 최단 경로 트리(SPT)와 포워딩 테이블 완성`,
+      desc: `${source}에서 도달 가능한 모든 라우터의 최소 비용 경로가 확정되었습니다. 각 목적지로 가는 첫 번째 홉(Next Hop)을 추출해 OSPF 포워딩 테이블에 기록합니다.`,
+      formula: `확정 집합 N' = { ${settled.join(', ')} } → <span class="hl-ok">모든 최단 경로 확정 완료</span>`,
+      nodes,
+      edges: cloneEdges(edges),
+      source,
+      lsdbEdges: activeEdges,
+      dist: { ...dist },
+      prev: { ...prev },
+      settled: [...settled],
+      sptEdges: [...sptEdges],
+      current: null,
+      updatedNodes: [],
+      examiningEdges: [],
+      relaxLogs: [],
+      pq: [],
+      flooding: false,
+    });
+
+    return steps;
+  }
+
+  function runDijkstraFinal(nodes, edges, source) {
+    const ids = nodes.map(n => n.id);
+    const dist = Object.fromEntries(ids.map(id => [id, id === source ? 0 : INF_OSPF]));
+    const prev = Object.fromEntries(ids.map(id => [id, null]));
+    const settled = [];
+    const sptEdges = [];
+
+    while (settled.length < ids.length) {
+      let u = null;
+      for (const id of ids) {
+        if (settled.includes(id) || dist[id] === INF_OSPF) continue;
+        if (u === null || dist[id] < dist[u]) u = id;
+      }
+      if (u === null) break;
+      settled.push(u);
+      if (prev[u]) sptEdges.push(edgeKey(prev[u], u));
+      for (const nb of getNeighbors(nodes, edges, u)) {
+        if (settled.includes(nb.id)) continue;
+        if (dist[u] + nb.cost < dist[nb.id]) {
+          dist[nb.id] = dist[u] + nb.cost;
+          prev[nb.id] = u;
+        }
+      }
+    }
+    return { dist, prev, settled, sptEdges };
+  }
+
+  function runRipFinal(nodes, edges, source) {
+    const steps = buildRipBasicSteps(nodes, edges);
+    const last = steps[steps.length - 1];
+    // Reconstruct path from tables
+    function getPath(dest) {
+      if (dest === source) return [source];
+      const entry = last.tables[source][dest];
+      if (!entry || entry.dist >= INF_RIP) return [];
+      const path = [source];
+      let cur = source;
+      let guard = 0;
+      while (cur !== dest && guard < 20) {
+        const nxt = last.tables[cur][dest]?.next;
+        if (!nxt || nxt === '-') return [];
+        path.push(nxt);
+        cur = nxt;
+        guard++;
+      }
+      return cur === dest ? path : [];
+    }
+    return { tables: last.tables, getPath, rounds: last.round };
+  }
+
+  // ─── Scenario & Rebuild ──────────────────────────────────────────────────
+  function currentScenarioId() {
+    return state.mode === 'rip' ? state.ripScenario : state.ospfScenario;
+  }
+
+  function isEditableScenario() {
+    return (state.mode === 'rip' && state.ripScenario === 'rip-basic') ||
+           (state.mode === 'ospf' && state.ospfScenario === 'ospf-basic');
+  }
+
+  function rebuildSteps(keepStep = false) {
+    stopPlay();
+    const prevIdx = state.stepIdx;
+
+    if (state.mode === 'rip') {
+      if (state.ripScenario === 'rip-basic') {
+        if (!BASE_NODES.some(n => n.id === state.selectedRouter)) state.selectedRouter = 'R1';
+        state.steps = buildRipBasicSteps(BASE_NODES, state.customEdges);
+      } else if (state.ripScenario === 'rip-c2i') {
+        if (!LINE_NODES.some(n => n.id === state.selectedRouter)) state.selectedRouter = 'R2';
+        state.steps = buildRipFailureSteps(false);
+      } else {
+        if (!LINE_NODES.some(n => n.id === state.selectedRouter)) state.selectedRouter = 'R2';
+        state.steps = buildRipFailureSteps(true);
+      }
+    } else if (state.mode === 'ospf') {
+      if (!BASE_NODES.some(n => n.id === state.selectedRouter)) state.selectedRouter = 'R1';
+      if (state.ospfScenario === 'ospf-basic') {
+        state.steps = buildOspfSteps(BASE_NODES, state.customEdges, state.selectedRouter, false);
+      } else {
+        const failEdges = cloneEdges(BASE_EDGES).map(e => e.id === 'R4-R5' ? { ...e, down: true } : e);
+        state.steps = buildOspfSteps(BASE_NODES, failEdges, state.selectedRouter, true);
+      }
+    }
+
+    state.stepIdx = keepStep ? Math.min(prevIdx, state.steps.length - 1) : 0;
+    renderAll();
+  }
+
+  // ─── Rendering: Controls & Tabs ──────────────────────────────────────────
+  function renderScenarioSelect() {
+    const sel = document.getElementById('scenario-select');
+    const list = SCENARIOS[state.mode] || [];
+    sel.replaceChildren();
+    for (const item of list) {
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      opt.textContent = item.label;
+      sel.appendChild(opt);
+    }
+    sel.value = currentScenarioId();
+  }
+
+  function renderRouterPills() {
+    const box = document.getElementById('router-pills');
+    const label = document.getElementById('source-label');
+    const step = state.steps[state.stepIdx];
+    if (!step) return;
+
+    label.textContent = state.mode === 'rip'
+      ? '테이블을 볼 라우터 (노드 클릭 가능)'
+      : '출발 라우터 (SPF 루트 · 클릭 가능)';
+
+    box.replaceChildren();
+    for (const n of step.nodes) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'router-pill' + (state.selectedRouter === n.id ? ' active' : '');
+      btn.textContent = n.id;
+      btn.setAttribute('aria-pressed', state.selectedRouter === n.id ? 'true' : 'false');
+      btn.addEventListener('click', () => selectRouter(n.id));
+      box.appendChild(btn);
+    }
+  }
+
+  function selectRouter(id) {
+    state.selectedRouter = id;
+    if (state.mode === 'ospf') {
+      rebuildSteps(false);
+    } else {
+      renderAll();
+    }
+  }
+
+  // ─── Rendering: SVG Topology ─────────────────────────────────────────────
+  function renderTopologySVG(svg, step, opts = {}) {
+    svg.replaceChildren();
+    const { nodes, edges } = step;
+    const nodeMap = Object.fromEntries(nodes.map(n => [n.id, n]));
+    const isRip = step.kind === 'rip';
+    const isCompare = Boolean(opts.comparePath);
+
+    // Subtle background dot grid
+    const defs = svgElement('defs');
+    const pat = svgElement('pattern', {
+      id: svg.id + '-grid', width: 24, height: 24, patternUnits: 'userSpaceOnUse'
+    });
+    pat.appendChild(svgElement('circle', { cx: 2, cy: 2, r: 1, fill: '#d2deec' }));
+    defs.appendChild(pat);
+
+    // Arrowhead marker for directional packet / path indicator
+    const marker = svgElement('marker', {
+      id: svg.id + '-arrow', viewBox: '0 0 10 10', refX: 8, refY: 5,
+      markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse'
+    });
+    marker.appendChild(svgElement('path', {
+      d: 'M 0 1 L 9 5 L 0 9 z',
+      fill: isRip ? '#9A5B13' : '#0066CC'
+    }));
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+
+    svg.appendChild(svgElement('rect', {
+      x: 0, y: 0, width: 720, height: 400, fill: `url(#${svg.id}-grid)`, opacity: 0.55
+    }));
+
+    // Compute highlighted path edges if RIP focused router or compare mode
+    const compareEdgeSet = new Set();
+    if (opts.comparePath && opts.comparePath.length > 1) {
+      for (let i = 0; i < opts.comparePath.length - 1; i++) {
+        compareEdgeSet.add(edgeKey(opts.comparePath[i], opts.comparePath[i + 1]));
+      }
+    }
+
+    // For RIP: edges used by selectedRouter's direct next hops
+    const ripNextHopEdges = new Set();
+    if (isRip && !isCompare) {
+      const tbl = step.tables[state.selectedRouter] || {};
+      for (const [d, entry] of Object.entries(tbl)) {
+        if (d !== state.selectedRouter && entry.next && entry.next !== '-' && entry.dist < INF_RIP) {
+          ripNextHopEdges.add(edgeKey(state.selectedRouter, entry.next));
+        }
+      }
+    }
+
+    const sptEdgeSet = new Set(step.sptEdges || []);
+    const examMap = new Map((step.examiningEdges || []).map(x => [x.edgeId, x]));
+    const editable = !isCompare && isEditableScenario();
+
+    // Draw Edges
+    for (const e of edges) {
+      const a = nodeMap[e.u];
+      const b = nodeMap[e.v];
+      const key = edgeKey(e.u, e.v);
+      const isDown = e.down;
+      const inCompare = compareEdgeSet.has(key);
+      const inSpt = !isRip && sptEdgeSet.has(key);
+      const exam = !isRip ? examMap.get(e.id) : null;
+      const isExchanging = isRip && step.exchanging && step.activeEdges.includes(e.id);
+      const isFlooding = !isRip && step.flooding && !isDown;
+
+      // Halo for prominent edges
+      if (inCompare || inSpt || (exam && exam.updated)) {
+        svg.appendChild(svgElement('line', {
+          x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+          stroke: inCompare ? (isRip ? '#9A5B13' : '#0066CC') : '#1E7A56',
+          'stroke-width': 11,
+          'stroke-opacity': 0.16,
+          'stroke-linecap': 'round',
+        }));
+      }
+
+      let stroke = '#B9C9DD';
+      let width = 2.2;
+      let dash = null;
+      let opacity = 1;
+
+      if (isDown) {
+        stroke = '#B53838';
+        width = 2;
+        dash = '5,5';
+        opacity = 0.65;
+      } else if (isCompare) {
+        if (inCompare) {
+          stroke = isRip ? '#9A5B13' : '#0066CC';
+          width = 4.2;
+        } else {
+          stroke = '#CFDCEB';
+          width = 1.8;
+        }
+      } else if (isRip) {
+        if (isExchanging) {
+          stroke = '#9A5B13';
+          width = 3.2;
+          dash = '7,4';
+        } else if (ripNextHopEdges.has(key) && step.converged) {
+          stroke = '#1E7A56';
+          width = 3.2;
+        }
+      } else {
+        // OSPF
+        if (exam) {
+          stroke = exam.updated ? '#1E7A56' : '#9A5B13';
+          width = 3.5;
+          dash = '6,3';
+        } else if (inSpt) {
+          stroke = '#1E7A56';
+          width = 3.8;
+        } else if (isFlooding) {
+          stroke = '#0066CC';
+          width = 2.8;
+          dash = '6,4';
+        }
+      }
+
+      const lineAttrs = {
+        x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+        stroke, 'stroke-width': width, 'stroke-linecap': 'round', opacity
+      };
+      if (dash) lineAttrs['stroke-dasharray'] = dash;
+      svg.appendChild(svgElement('line', lineAttrs));
+
+      // Midpoint badge (link cost / hop / failure X)
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+
+      if (isDown) {
+        svg.appendChild(svgElement('circle', {
+          cx: mx, cy: my, r: 12, fill: '#FDF0F0', stroke: '#B53838', 'stroke-width': 1.5
+        }));
+        svg.appendChild(svgElement('text', {
+          x: mx, y: my + 4, 'text-anchor': 'middle',
+          'font-size': 12, 'font-weight': 700, fill: '#B53838',
+          'font-family': 'var(--font-mono)'
+        }, '×'));
+      } else {
+        const showOspf = !isRip || isCompare;
+        const labelText = isCompare
+          ? (isRip ? `1홉 (${e.bw})` : `비용 ${e.cost} (${e.bw})`)
+          : isRip
+            ? `1홉`
+            : `비용 ${e.cost} · ${e.bw}`;
+        const pillW = isCompare ? (isRip ? 72 : 84) : (isRip ? 38 : 80);
+        const pillFill = inCompare
+          ? (isRip ? '#FDF4E7' : '#E6F0FA')
+          : inSpt
+            ? '#EBF8F2'
+            : exam
+              ? (exam.updated ? '#EBF8F2' : '#FDF4E7')
+              : '#FFFFFF';
+        const pillStroke = inCompare
+          ? (isRip ? '#9A5B13' : '#0066CC')
+          : inSpt
+            ? '#1E7A56'
+            : exam
+              ? (exam.updated ? '#1E7A56' : '#9A5B13')
+              : '#CBD8E8';
+        const textFill = inCompare
+          ? (isRip ? '#9A5B13' : '#0066CC')
+          : inSpt
+            ? '#1E7A56'
+            : '#3E5168';
+
+        svg.appendChild(svgElement('rect', {
+          x: mx - pillW / 2, y: my - 11, width: pillW, height: 22, rx: 11,
+          fill: pillFill, stroke: pillStroke, 'stroke-width': 1.2
+        }));
+        svg.appendChild(svgElement('text', {
+          x: mx, y: my + 4, 'text-anchor': 'middle',
+          'font-size': 11, 'font-weight': 600, fill: textFill,
+          'font-family': 'var(--font-mono)'
+        }, labelText));
+      }
+
+      // Clickable hit target on editable scenarios
+      if (editable) {
+        const hit = svgElement('line', {
+          x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+          class: 'topo-edge-hit'
+        });
+        const titleEl = svgElement('title', {},
+          isRip
+            ? `${e.u}—${e.v}: 클릭하면 링크 연결/단절 전환`
+            : `${e.u}—${e.v}: 클릭하면 대역폭 비용 변경 (Shift+클릭: 링크 단절)`
+        );
+        hit.appendChild(titleEl);
+        hit.addEventListener('click', (ev) => handleEdgeClick(e.id, ev));
+        svg.appendChild(hit);
+      }
+    }
+
+    // Packet Hint Banner on edge (for Count-to-Infinity / Poison Reverse)
+    if (step.packetHint) {
+      const from = nodeMap[step.packetHint.from];
+      const to = nodeMap[step.packetHint.to];
+      const px = (from.x + to.x) / 2;
+      const py = from.y - 44;
+      const dirRight = to.x > from.x;
+      svg.appendChild(svgElement('line', {
+        x1: dirRight ? from.x + 36 : from.x - 36,
+        y1: py + 16,
+        x2: dirRight ? to.x - 36 : to.x + 36,
+        y2: py + 16,
+        stroke: step.phaseClass === 'ok' ? '#1E7A56' : '#B53838',
+        'stroke-width': 2.2,
+        'marker-end': `url(#${svg.id}-arrow)`
+      }));
+      const bw = 128;
+      svg.appendChild(svgElement('rect', {
+        x: px - bw / 2, y: py - 14, width: bw, height: 24, rx: 12,
+        fill: step.phaseClass === 'ok' ? '#EBF8F2' : '#FDF0F0',
+        stroke: step.phaseClass === 'ok' ? '#1E7A56' : '#B53838',
+        'stroke-width': 1.3
+      }));
+      svg.appendChild(svgElement('text', {
+        x: px, y: py + 2, 'text-anchor': 'middle',
+        'font-size': 11.5, 'font-weight': 700,
+        fill: step.phaseClass === 'ok' ? '#1E7A56' : '#B53838',
+        'font-family': 'var(--font-mono)'
+      }, step.packetHint.text));
+    }
+
+    // Draw Nodes
+    for (const n of nodes) {
+      const isSelected = !isCompare && state.selectedRouter === n.id;
+      const isCurrentOspf = !isRip && !isCompare && step.current === n.id;
+      const isSettled = !isRip && !isCompare && (step.settled || []).includes(n.id);
+      const isUpdatedRip = isRip && !isCompare && (step.changedRouters || []).includes(n.id);
+      const inComparePath = isCompare && (opts.comparePath || []).includes(n.id);
+      const isCompareEnd = isCompare && (n.id === 'R1' || n.id === state.compareDest);
+
+      const g = svgElement('g', {
+        class: 'topo-node',
+        tabindex: isCompare ? -1 : 0,
+        role: isCompare ? 'presentation' : 'button',
+        'aria-label': `라우터 ${n.id}`
+      });
+
+      if (!isCompare) {
+        g.addEventListener('click', () => selectRouter(n.id));
+        g.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            selectRouter(n.id);
+          }
+        });
+      }
+
+      // Pulse ring for active node
+      if (isCurrentOspf || isUpdatedRip || isSelected) {
+        g.appendChild(svgElement('circle', {
+          cx: n.x, cy: n.y, r: 30,
+          fill: isCurrentOspf ? '#0066CC' : (isRip ? '#9A5B13' : '#0066CC'),
+          class: (isCurrentOspf || isUpdatedRip) ? 'pulse' : '',
+          opacity: isSelected ? 0.14 : 0.22
+        }));
+      }
+
+      let fill = '#FFFFFF';
+      let stroke = '#8FA6C2';
+      let sw = 2;
+      let labelColor = '#182638';
+
+      if (isCompare) {
+        if (isCompareEnd) {
+          fill = isRip ? '#9A5B13' : '#0066CC';
+          stroke = fill;
+          labelColor = '#FFFFFF';
+          sw = 2.5;
+        } else if (inComparePath) {
+          fill = isRip ? '#FDF4E7' : '#E6F0FA';
+          stroke = isRip ? '#9A5B13' : '#0066CC';
+          labelColor = stroke;
+          sw = 2.5;
+        }
+      } else if (isRip) {
+        if (isSelected) {
+          fill = '#9A5B13';
+          stroke = '#9A5B13';
+          labelColor = '#FFFFFF';
+          sw = 2.5;
+        } else if (isUpdatedRip) {
+          fill = '#EBF8F2';
+          stroke = '#1E7A56';
+          labelColor = '#1E7A56';
+          sw = 2.5;
+        }
+      } else {
+        // OSPF
+        if (n.id === step.source) {
+          fill = '#0066CC';
+          stroke = '#0066CC';
+          labelColor = '#FFFFFF';
+          sw = 2.5;
+        } else if (isCurrentOspf) {
+          fill = '#E6F0FA';
+          stroke = '#0066CC';
+          labelColor = '#0066CC';
+          sw = 3;
+        } else if (isSettled) {
+          fill = '#EBF8F2';
+          stroke = '#1E7A56';
+          labelColor = '#1E7A56';
+          sw = 2.4;
+        }
+      }
+
+      g.appendChild(svgElement('circle', {
+        cx: n.x, cy: n.y, r: 22, fill, stroke, 'stroke-width': sw, class: 'node-ring'
+      }));
+      g.appendChild(svgElement('text', {
+        x: n.x, y: n.y + 5, 'text-anchor': 'middle',
+        'font-size': 13.5, 'font-weight': 700, fill: labelColor,
+        'font-family': 'var(--font-mono)'
+      }, n.id));
+
+      // Floating distance pill under/above node
+      let badgeText = null;
+      let badgeBg = '#FFFFFF';
+      let badgeStroke = '#CBD8E8';
+      let badgeColor = '#52647B';
+
+      if (!isCompare && isRip) {
+        if (step.focusDest) {
+          // Failure scenario: show each router's belief about R3
+          const dVal = step.tables[n.id]?.[step.focusDest]?.dist;
+          badgeText = n.id === step.focusDest ? '목적지' : `→R3: ${dVal >= INF_RIP ? '∞' : dVal + '홉'}`;
+          if (dVal >= INF_RIP && n.id !== step.focusDest) {
+            badgeBg = '#FDF0F0'; badgeStroke = '#E8B4B4'; badgeColor = '#B53838';
+          } else if (n.id !== step.focusDest && step.phaseClass === 'warn' && dVal > 2) {
+            badgeBg = '#FDF0F0'; badgeStroke = '#B53838'; badgeColor = '#B53838';
+          }
+        } else {
+          // Basic RIP: show distance from selectedRouter to n
+          const entry = step.tables[state.selectedRouter]?.[n.id];
+          if (entry) {
+            badgeText = n.id === state.selectedRouter ? '기준 (0)' : (entry.dist >= INF_RIP ? '∞' : `${entry.dist}홉`);
+            if (entry.status === 'updated') {
+              badgeBg = '#EBF8F2'; badgeStroke = '#1E7A56'; badgeColor = '#1E7A56';
+            }
+          }
+        }
+      } else if (!isCompare && !isRip) {
+        if (!step.flooding) {
+          const dVal = step.dist[n.id];
+          badgeText = n.id === step.source ? '출발 (0)' : `D=${fmtOspf(dVal)}`;
+          if ((step.updatedNodes || []).includes(n.id)) {
+            badgeBg = '#EBF8F2'; badgeStroke = '#1E7A56'; badgeColor = '#1E7A56';
+          } else if (isSettled && n.id !== step.source) {
+            badgeBg = '#EBF8F2'; badgeStroke = '#A9DBC5'; badgeColor = '#1E7A56';
+          }
+        } else {
+          badgeText = 'LSA 전파';
+          badgeBg = '#E6F0FA'; badgeStroke = '#A8C8EC'; badgeColor = '#0066CC';
+        }
+      } else if (isCompare) {
+        if (n.id === 'R1') {
+          badgeText = '출발';
+          badgeBg = isRip ? '#FDF4E7' : '#E6F0FA';
+          badgeStroke = isRip ? '#E2C396' : '#A8C8EC';
+          badgeColor = isRip ? '#9A5B13' : '#0066CC';
+        } else if (n.id === state.compareDest) {
+          badgeText = '목적지';
+          badgeBg = isRip ? '#FDF4E7' : '#E6F0FA';
+          badgeStroke = isRip ? '#E2C396' : '#A8C8EC';
+          badgeColor = isRip ? '#9A5B13' : '#0066CC';
+        }
+      }
+
+      if (badgeText) {
+        const dy = n.y < 130 ? -36 : 36;
+        const bw = Math.max(46, badgeText.length * 8.2 + 14);
+        g.appendChild(svgElement('rect', {
+          x: n.x - bw / 2, y: n.y + dy - 10, width: bw, height: 20, rx: 10,
+          fill: badgeBg, stroke: badgeStroke, 'stroke-width': 1.1
+        }));
+        g.appendChild(svgElement('text', {
+          x: n.x, y: n.y + dy + 4, 'text-anchor': 'middle',
+          'font-size': 11, 'font-weight': 600, fill: badgeColor,
+          'font-family': 'var(--font-mono)'
+        }, badgeText));
+      }
+
+      svg.appendChild(g);
+    }
+  }
+
+  function handleEdgeClick(edgeId, ev) {
+    const edge = state.customEdges.find(e => e.id === edgeId);
+    if (!edge) return;
+
+    if (state.mode === 'rip' || ev.shiftKey) {
+      edge.down = !edge.down;
+    } else {
+      if (edge.down) {
+        edge.down = false;
+      } else {
+        const idx = COST_PRESETS.findIndex(p => p.cost === edge.cost);
+        const next = COST_PRESETS[(idx + 1) % COST_PRESETS.length];
+        edge.cost = next.cost;
+        edge.bw = next.bw;
+      }
+    }
+    state.topoEdited = true;
+    rebuildSteps(false);
+  }
+
+  // ─── Rendering: Inspector Panel ──────────────────────────────────────────
+  function renderInspector(step) {
+    const container = document.getElementById('inspector-content');
+    container.replaceChildren();
+
+    if (step.kind === 'rip') {
+      renderRipInspector(container, step);
+    } else {
+      renderOspfInspector(container, step);
+    }
+  }
+
+  function renderRipInspector(container, step) {
+    const r = state.selectedRouter;
+    const tbl = step.tables[r] || {};
+    const ids = step.nodes.map(n => n.id);
+
+    // 1. Selected Router Routing Table
+    const sec1 = document.createElement('section');
+    sec1.className = 'panel-section';
+    sec1.innerHTML = `
+      <div class="panel-head">
+        <h3 class="panel-title">${r}의 라우팅 테이블 (거리 벡터)</h3>
+        <span class="panel-meta">Round ${step.round}</span>
+      </div>
+    `;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'table-wrap';
+    const table = document.createElement('table');
+    table.className = 'data-table';
+    table.innerHTML = `
+      <thead>
+        <tr>
+          <th>목적지</th>
+          <th>비용 (홉)</th>
+          <th>다음 홉</th>
+          <th>상태</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    `;
+    const tbody = table.querySelector('tbody');
+
+    for (const d of ids) {
+      const entry = tbl[d] || { dist: INF_RIP, next: '-', status: 'inf' };
+      const tr = document.createElement('tr');
+      if (entry.status === 'updated') tr.className = 'row-updated';
+      else if (entry.status === 'warn') tr.className = 'row-warn';
+      else if (d === r) tr.className = 'row-active';
+
+      let badgeHtml = '<span class="badge badge-muted">유지</span>';
+      if (entry.status === 'self') badgeHtml = '<span class="badge badge-rip">자신</span>';
+      else if (entry.status === 'direct') badgeHtml = '<span class="badge badge-muted">직접 이웃</span>';
+      else if (entry.status === 'updated') badgeHtml = `<span class="badge badge-ok">갱신 (${fmtRip(entry.prevDist)}→${fmtRip(entry.dist)})</span>`;
+      else if (entry.status === 'ok') badgeHtml = '<span class="badge badge-ok">∞ 확정</span>';
+      else if (entry.status === 'warn') badgeHtml = `<span class="badge badge-warn">경고 (${fmtRip(entry.prevDist)}→${fmtRip(entry.dist)})</span>`;
+      else if (entry.dist >= INF_RIP) badgeHtml = '<span class="badge badge-muted">미발견</span>';
+
+      tr.innerHTML = `
+        <td class="mono"><strong>${d}</strong></td>
+        <td class="mono">${fmtRip(entry.dist)}</td>
+        <td class="mono">${entry.next}</td>
+        <td>${badgeHtml}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+
+    wrap.appendChild(table);
+    sec1.appendChild(wrap);
+    container.appendChild(sec1);
+
+    // 2. Round Change Log for selected router (or global if none)
+    const sec2 = document.createElement('section');
+    sec2.className = 'panel-section';
+    const rChanges = step.changesByRouter[r] || [];
+    const allChangedCount = step.changedRouters.length;
+    sec2.innerHTML = `
+      <div class="panel-head">
+        <h3 class="panel-title">이번 단계의 벨만-포드 갱신</h3>
+        <span class="panel-meta">${r} 기준</span>
+      </div>
+    `;
+
+    const ul = document.createElement('ul');
+    ul.className = 'change-list';
+
+    if (rChanges.length > 0) {
+      for (const ch of rChanges) {
+        const li = document.createElement('li');
+        li.className = 'change-item ' + (step.phaseClass === 'warn' ? 'warn' : 'updated');
+        if (ch.note) {
+          li.innerHTML = `<strong>${r} → ${ch.dest}</strong>: ${ch.note} (<code>${fmtRip(ch.oldDist)} → ${fmtRip(ch.newDist)}</code>)`;
+        } else {
+          li.innerHTML = `<strong>${r} → ${ch.dest}</strong>: 이웃 <code>${ch.via}</code> 경유 (<code>1 + ${ch.advDist} = ${ch.newDist}홉</code>) &lt; 기존 <code>${fmtRip(ch.oldDist)}</code>`;
+        }
+        ul.appendChild(li);
+      }
+    } else if (allChangedCount > 0) {
+      const li = document.createElement('li');
+      li.className = 'change-item';
+      li.innerHTML = `${r}에는 이번 라운드 변화가 없습니다. 갱신된 라우터(<strong>${step.changedRouters.join(', ')}</strong>)를 클릭해 변화를 확인하세요.`;
+      ul.appendChild(li);
+    } else {
+      const li = document.createElement('li');
+      li.className = 'change-item';
+      li.textContent = step.converged
+        ? '모든 라우터의 테이블이 안정적으로 수렴했습니다.'
+        : '아직 거리 벡터 교환 전입니다. "다음 →"을 눌러 첫 라운드를 진행하세요.';
+      ul.appendChild(li);
+    }
+    sec2.appendChild(ul);
+    container.appendChild(sec2);
+
+    // 3. All Routers Mini Distance Vector Grid
+    const sec3 = document.createElement('section');
+    sec3.className = 'panel-section';
+    sec3.innerHTML = `
+      <div class="panel-head">
+        <h3 class="panel-title">전체 라우터 거리 벡터 요약</h3>
+        <span class="panel-meta">클릭해 전환</span>
+      </div>
+    `;
+    const grid = document.createElement('div');
+    grid.className = 'dv-mini-grid';
+
+    for (const id of ids) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isSel = id === r;
+      const isChg = step.changedRouters.includes(id);
+      btn.className = 'dv-mini-card' + (isSel ? ' selected' : '') + (isChg ? ' changed' : '');
+      const vec = ids.map(d => {
+        const val = step.tables[id][d].dist;
+        return val >= INF_RIP ? '∞' : val;
+      }).join(' ');
+      btn.innerHTML = `
+        <div class="dv-mini-head">
+          <span>${id}</span>
+          ${isChg ? '<span class="badge badge-ok" style="font-size:10px;padding:1px 6px;">갱신</span>' : ''}
+        </div>
+        <div class="dv-mini-vec">[${vec}]</div>
+      `;
+      btn.addEventListener('click', () => selectRouter(id));
+      grid.appendChild(btn);
+    }
+    sec3.appendChild(grid);
+    container.appendChild(sec3);
+  }
+
+  function renderOspfInspector(container, step) {
+    const ids = step.nodes.map(n => n.id);
+
+    if (step.flooding) {
+      // Show LSDB Link State Table during Phase 1
+      const sec = document.createElement('section');
+      sec.className = 'panel-section';
+      sec.innerHTML = `
+        <div class="panel-head">
+          <h3 class="panel-title">LSDB (링크 상태 데이터베이스)</h3>
+          <span class="panel-meta">활성 링크 ${step.lsdbEdges.length}개</span>
+        </div>
+        <p style="margin:0;font-size:13px;color:var(--color-muted);line-height:1.6;">
+          LSA 플러딩이 끝나면 모든 라우터가 아래의 동일한 전체 링크 지도를 보관합니다. 이 지도를 입력으로 다익스트라를 실행합니다.
+        </p>
+      `;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'table-wrap';
+      const table = document.createElement('table');
+      table.className = 'data-table';
+      table.innerHTML = `
+        <thead>
+          <tr><th>링크</th><th>대역폭</th><th>OSPF 비용</th><th>상태</th></tr>
+        </thead>
+        <tbody></tbody>
+      `;
+      const tbody = table.querySelector('tbody');
+      for (const e of step.edges) {
+        const tr = document.createElement('tr');
+        if (e.down) tr.className = 'row-warn';
+        tr.innerHTML = `
+          <td class="mono"><strong>${e.u} — ${e.v}</strong></td>
+          <td class="mono">${e.bw}</td>
+          <td class="mono">${e.down ? '—' : e.cost}</td>
+          <td>${e.down ? '<span class="badge badge-warn">단절 (DOWN)</span>' : '<span class="badge badge-ok">활성 (UP)</span>'}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+      wrap.appendChild(table);
+      sec.appendChild(wrap);
+      container.appendChild(sec);
+      return;
+    }
+
+    // Phase 2: Settled Set N' + Priority Queue Q
+    const secSets = document.createElement('section');
+    secSets.className = 'panel-section';
+
+    const nPrimeChips = step.settled.length
+      ? step.settled.map(id => `<span class="chip settled">${id} (${step.dist[id]})</span>`).join('')
+      : '<span class="chip empty">비어 있음</span>';
+
+    const pqChips = step.pq.length
+      ? step.pq.map((item, idx) => `<span class="chip ${idx === 0 ? 'pq-min' : ''}">${item.id}: ${item.d}${idx === 0 ? ' ★' : ''}</span>`).join('')
+      : '<span class="chip empty">비어 있음</span>';
+
+    secSets.innerHTML = `
+      <div class="panel-head">
+        <h3 class="panel-title">확정 집합 N' &amp; 후보 큐 Q</h3>
+        <span class="panel-meta">출발: ${step.source}</span>
+      </div>
+      <div>
+        <div class="field-label" style="margin-bottom:6px;">확정됨 (N')</div>
+        <div class="chip-row">${nPrimeChips}</div>
+      </div>
+      <div>
+        <div class="field-label" style="margin-bottom:6px;">후보 우선순위 큐 (★ 다음 최소 비용)</div>
+        <div class="chip-row">${pqChips}</div>
+      </div>
+    `;
+    container.appendChild(secSets);
+
+    // Distance & Forwarding Table
+    const secTbl = document.createElement('section');
+    secTbl.className = 'panel-section';
+    secTbl.innerHTML = `
+      <div class="panel-head">
+        <h3 class="panel-title">${step.source}의 다익스트라 거리 · 포워딩 표</h3>
+        <span class="panel-meta">SPF 계산</span>
+      </div>
+    `;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'table-wrap';
+    const table = document.createElement('table');
+    table.className = 'data-table';
+    table.innerHTML = `
+      <thead>
+        <tr>
+          <th>목적지</th>
+          <th>누적 비용</th>
+          <th>이전 노드</th>
+          <th>다음 홉</th>
+          <th>상태</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    `;
+    const tbody = table.querySelector('tbody');
+
+    for (const d of ids) {
+      const isCur = step.current === d;
+      const isUpd = (step.updatedNodes || []).includes(d);
+      const isDone = step.settled.includes(d);
+      const tr = document.createElement('tr');
+      if (isCur) tr.className = 'row-active';
+      else if (isUpd) tr.className = 'row-updated';
+      else if (isDone) tr.className = 'row-done';
+
+      const nextHop = computeFirstHop(step.source, d, step.prev);
+      let badgeHtml = '<span class="badge badge-muted">대기</span>';
+      if (isCur) badgeHtml = '<span class="badge badge-ospf">방금 확정</span>';
+      else if (isUpd) badgeHtml = '<span class="badge badge-ok">비용 갱신</span>';
+      else if (isDone) badgeHtml = '<span class="badge badge-ok">확정</span>';
+      else if (step.dist[d] < INF_OSPF) badgeHtml = '<span class="badge badge-muted">후보</span>';
+
+      tr.innerHTML = `
+        <td class="mono"><strong>${d}</strong></td>
+        <td class="mono">${fmtOspf(step.dist[d])}</td>
+        <td class="mono">${step.prev[d] || '—'}</td>
+        <td class="mono">${nextHop}</td>
+        <td>${badgeHtml}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+    wrap.appendChild(table);
+    secTbl.appendChild(wrap);
+    container.appendChild(secTbl);
+
+    // Relaxation Detail Log
+    if (step.relaxLogs && step.relaxLogs.length) {
+      const secLog = document.createElement('section');
+      secLog.className = 'panel-section';
+      secLog.innerHTML = `
+        <div class="panel-head">
+          <h3 class="panel-title">이웃 완화(Relaxation) 검사</h3>
+          <span class="panel-meta">${step.current}의 이웃</span>
+        </div>
+      `;
+      const ul = document.createElement('ul');
+      ul.className = 'change-list';
+      for (const r of step.relaxLogs) {
+        const li = document.createElement('li');
+        li.className = 'change-item' + (r.updated ? ' updated' : '');
+        li.innerHTML = r.updated
+          ? `<strong>${r.u} → ${r.v}</strong>: <code>${r.du} + ${r.cost} = ${r.cand}</code> &lt; 기존 <code>${fmtOspf(r.oldD)}</code> → <strong>갱신!</strong>`
+          : `<strong>${r.u} → ${r.v}</strong>: <code>${r.du} + ${r.cost} = ${r.cand}</code> ≥ 기존 <code>${fmtOspf(r.oldD)}</code> → 유지`;
+        ul.appendChild(li);
+      }
+      secLog.appendChild(ul);
+      container.appendChild(secLog);
+    }
+  }
+
+  // ─── Rendering: Legend & Hint ────────────────────────────────────────────
+  function renderLegendAndHint() {
+    const legend = document.getElementById('legend-bar');
+    const hint = document.getElementById('interact-hint-text');
+    const resetTopoBtn = document.getElementById('btn-reset-topo');
+
+    if (state.mode === 'rip') {
+      legend.innerHTML = `
+        <span class="legend-item"><i class="swatch-dot" style="background:var(--rip)"></i>관찰 라우터</span>
+        <span class="legend-item"><i class="swatch-dot" style="background:var(--ok)"></i>이번 라운드 갱신됨</span>
+        <span class="legend-item"><i class="swatch-line dashed" style="color:var(--rip)"></i>거리 벡터 교환</span>
+        <span class="legend-item"><i class="swatch-line dashed" style="color:var(--warn)"></i>링크 단절</span>
+      `;
+      hint.textContent = isEditableScenario()
+        ? '팁: 라우터를 클릭하면 그 라우터의 테이블을 보고, 링크를 클릭하면 단절/복구를 실험할 수 있습니다.'
+        : '팁: 라우터를 클릭해 R1·R2·R3 각각의 테이블이 어떻게 어긋나고 수렴하는지 비교하세요.';
+    } else {
+      legend.innerHTML = `
+        <span class="legend-item"><i class="swatch-dot" style="background:var(--ospf)"></i>출발 / 방금 확정</span>
+        <span class="legend-item"><i class="swatch-dot" style="background:var(--ok)"></i>확정됨 (N')</span>
+        <span class="legend-item"><i class="swatch-line" style="background:var(--ok)"></i>최단 경로 트리(SPT)</span>
+        <span class="legend-item"><i class="swatch-line dashed" style="color:var(--rip)"></i>완화 검사(유지)</span>
+      `;
+      hint.textContent = isEditableScenario()
+        ? '팁: 라우터 클릭 = 출발 라우터 변경 · 링크 클릭 = 대역폭 비용 변경 · Shift+클릭 = 링크 단절'
+        : '팁: 출발 라우터를 클릭해 바꿔보며 장애 복구 후의 최단 경로 트리를 확인할 수 있습니다.';
+    }
+
+    resetTopoBtn.hidden = !(isEditableScenario() && state.topoEdited);
+  }
+
+  // ─── Rendering: Compare Mode ─────────────────────────────────────────────
+  function renderCompareMode() {
+    const dests = ['R2', 'R3', 'R4', 'R5', 'R6'];
+    const pillBox = document.getElementById('compare-dest-pills');
+    pillBox.replaceChildren();
+    for (const d of dests) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'router-pill' + (state.compareDest === d ? ' active' : '');
+      btn.textContent = d;
+      btn.addEventListener('click', () => {
+        state.compareDest = d;
+        renderCompareMode();
+      });
+      pillBox.appendChild(btn);
+    }
+
+    const edges = BASE_EDGES;
+    const nodes = BASE_NODES;
+    const edgeLookup = Object.fromEntries(edges.map(e => [edgeKey(e.u, e.v), e]));
+
+    const ripRes = runRipFinal(nodes, edges, 'R1');
+    const ospfRes = runDijkstraFinal(nodes, edges, 'R1');
+
+    const ripPath = ripRes.getPath(state.compareDest);
+    const ospfPath = computePathNodes('R1', state.compareDest, ospfRes.prev);
+
+    const calcBandwidthCost = (path) => {
+      let total = 0;
+      for (let i = 0; i < path.length - 1; i++) {
+        total += edgeLookup[edgeKey(path[i], path[i + 1])].cost;
+      }
+      return total;
+    };
+
+    const ripHops = ripPath.length - 1;
+    const ripBwCost = calcBandwidthCost(ripPath);
+    const ospfHops = ospfPath.length - 1;
+    const ospfBwCost = calcBandwidthCost(ospfPath);
+
+    renderTopologySVG(
+      document.getElementById('compare-rip-svg'),
+      { kind: 'rip', nodes, edges, tables: ripRes.tables, activeEdges: [], changedRouters: [], converged: true },
+      { comparePath: ripPath }
+    );
+    renderTopologySVG(
+      document.getElementById('compare-ospf-svg'),
+      { kind: 'ospf', nodes, edges, source: 'R1', dist: ospfRes.dist, prev: ospfRes.prev, settled: ospfRes.settled, sptEdges: [], flooding: false },
+      { comparePath: ospfPath }
+    );
+
+    document.getElementById('compare-rip-metrics').innerHTML = `
+      <div class="metric-box"><div class="k">선택된 홉 수</div><div class="v" style="color:var(--rip);">${ripHops} 홉</div></div>
+      <div class="metric-box"><div class="k">실제 대역폭 비용</div><div class="v">${ripBwCost}</div></div>
+      <div class="metric-box"><div class="k">다음 홉</div><div class="v">${ripPath[1] || '—'}</div></div>
+    `;
+    document.getElementById('compare-ospf-metrics').innerHTML = `
+      <div class="metric-box"><div class="k">선택된 홉 수</div><div class="v">${ospfHops} 홉</div></div>
+      <div class="metric-box"><div class="k">실제 대역폭 비용</div><div class="v" style="color:var(--ospf);">${ospfBwCost}</div></div>
+      <div class="metric-box"><div class="k">다음 홉</div><div class="v">${ospfPath[1] || '—'}</div></div>
+    `;
+
+    const same = ripPath.join('→') === ospfPath.join('→');
+    document.getElementById('compare-rip-note').innerHTML =
+      `<strong>경로: ${ripPath.join(' → ')}</strong><br>` +
+      (same
+        ? `이 목적지에서는 홉 수 최소 경로가 대역폭 비용도 가장 낮아 두 프로토콜이 같은 경로를 선택합니다.`
+        : `링크 속도(10M vs 100M)를 무시하고 <strong>홉 수(${ripHops}홉)</strong>만 줄이므로 느린 10Mbps 링크를 통과해 대역폭 비용이 <strong>${ripBwCost}</strong>이 됩니다.`);
+
+    document.getElementById('compare-ospf-note').innerHTML =
+      `<strong>경로: ${ospfPath.join(' → ')}</strong><br>` +
+      (same
+        ? `대역폭 비용이 가장 낮은 경로(${ospfBwCost})를 선택했습니다.`
+        : `홉 수는 <strong>${ospfHops}홉</strong>으로 더 많지만, 고속 링크(100M·50M)를 선택해 총 비용을 <strong>${ospfBwCost}</strong>로 크게 낮춥니다.`);
+  }
+
+  // ─── Master Render ───────────────────────────────────────────────────────
+  function renderAll() {
+    document.body.dataset.mode = state.mode;
+    for (const tab of document.querySelectorAll('.mode-bar .tab')) {
+      const active = tab.dataset.mode === state.mode;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+
+    const isCompare = state.mode === 'compare';
+    document.getElementById('sim-view').hidden = isCompare;
+    document.getElementById('compare-view').hidden = !isCompare;
+
+    if (isCompare) {
+      renderCompareMode();
+      return;
+    }
+
+    renderScenarioSelect();
+    renderRouterPills();
+
+    const step = state.steps[state.stepIdx];
+    if (!step) return;
+
+    const total = state.steps.length - 1;
+    document.getElementById('step-counter').textContent = `단계 ${state.stepIdx} / ${total}`;
+    const scrubber = document.getElementById('step-scrubber');
+    scrubber.max = String(total);
+    scrubber.value = String(state.stepIdx);
+
+    document.getElementById('btn-prev').disabled = state.stepIdx === 0;
+    document.getElementById('btn-reset').disabled = state.stepIdx === 0;
+    document.getElementById('btn-next').disabled = state.stepIdx === total;
+
+    const phaseEl = document.getElementById('step-phase');
+    phaseEl.textContent = step.phase;
+    phaseEl.className = 'phase-pill ' + (step.phaseClass || '');
+
+    document.getElementById('step-title').textContent = step.title;
+    document.getElementById('step-desc').textContent = step.desc;
+    document.getElementById('step-formula').innerHTML = step.formula;
+
+    renderTopologySVG(document.getElementById('topo-svg'), step);
+    renderInspector(step);
+    renderLegendAndHint();
+  }
+
+  // ─── Playback Controls ───────────────────────────────────────────────────
+  function stopPlay() {
+    if (state.timer) {
+      clearInterval(state.timer);
+      state.timer = null;
+    }
+    state.playing = false;
+    const btn = document.getElementById('btn-play');
+    if (btn) btn.textContent = '▶ 재생';
+  }
+
+  function startPlay() {
+    if (state.stepIdx >= state.steps.length - 1) {
+      state.stepIdx = 0;
+      renderAll();
+    }
+    state.playing = true;
+    document.getElementById('btn-play').textContent = '⏸ 일시정지';
+    const speed = Number(document.getElementById('speed-range').value);
+    const delay = Math.round(2100 / speed);
+    state.timer = setInterval(() => {
+      if (state.stepIdx < state.steps.length - 1) {
+        state.stepIdx++;
+        renderAll();
+      } else {
+        stopPlay();
+      }
+    }, delay);
+  }
+
+  function togglePlay() {
+    if (state.playing) stopPlay();
+    else startPlay();
+  }
+
+  // ─── Event Listeners ─────────────────────────────────────────────────────
+  for (const tab of document.querySelectorAll('.mode-bar .tab')) {
+    tab.addEventListener('click', () => {
+      stopPlay();
+      state.mode = tab.dataset.mode;
+      if (state.mode === 'compare') {
+        renderAll();
+      } else {
+        rebuildSteps(false);
+      }
+    });
+  }
+
+  document.getElementById('scenario-select').addEventListener('change', (ev) => {
+    if (state.mode === 'rip') state.ripScenario = ev.target.value;
+    else state.ospfScenario = ev.target.value;
+    rebuildSteps(false);
+  });
+
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    stopPlay();
+    state.stepIdx = 0;
+    renderAll();
+  });
+
+  document.getElementById('btn-prev').addEventListener('click', () => {
+    stopPlay();
+    if (state.stepIdx > 0) {
+      state.stepIdx--;
+      renderAll();
+    }
+  });
+
+  document.getElementById('btn-next').addEventListener('click', () => {
+    stopPlay();
+    if (state.stepIdx < state.steps.length - 1) {
+      state.stepIdx++;
+      renderAll();
+    }
+  });
+
+  document.getElementById('btn-play').addEventListener('click', togglePlay);
+
+  document.getElementById('speed-range').addEventListener('input', () => {
+    if (state.playing) {
+      stopPlay();
+      startPlay();
+    }
+  });
+
+  document.getElementById('step-scrubber').addEventListener('input', (ev) => {
+    stopPlay();
+    state.stepIdx = Number(ev.target.value);
+    renderAll();
+  });
+
+  document.getElementById('btn-reset-topo').addEventListener('click', () => {
+    state.customEdges = cloneEdges(BASE_EDGES);
+    state.topoEdited = false;
+    rebuildSteps(false);
+  });
+
+  window.addEventListener('keydown', (ev) => {
+    if (state.mode === 'compare') return;
+    if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(document.activeElement?.tagName)) {
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    }
+    if (ev.key === 'ArrowRight') {
+      ev.preventDefault();
+      stopPlay();
+      if (state.stepIdx < state.steps.length - 1) {
+        state.stepIdx++;
+        renderAll();
+      }
+    } else if (ev.key === 'ArrowLeft') {
+      ev.preventDefault();
+      stopPlay();
+      if (state.stepIdx > 0) {
+        state.stepIdx--;
+        renderAll();
+      }
+    } else if (ev.key === ' ') {
+      ev.preventDefault();
+      togglePlay();
+    }
+  });
+
+  // ─── Init ────────────────────────────────────────────────────────────────
+  rebuildSteps(false);
+})();
+</script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>

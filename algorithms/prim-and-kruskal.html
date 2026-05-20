@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MST · Kruskal &amp; Prim</title>
+  <link rel="stylesheet" href="../theme.css">
+  <style>
+    .mst-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(210px, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .canvas-box, .list-box {
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--color-inset);
+      min-width: 0;
+    }
+    #graph { width: 100%; height: auto; }
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--color-border);
+      font-size: 13px;
+    }
+    .summary-row strong {
+      font-family: var(--mono);
+      color: var(--green);
+      font-size: 15px;
+    }
+    .list-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--color-muted);
+      margin-bottom: 8px;
+    }
+    .edge-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .edge-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--color-muted);
+    }
+    .edge-item.accepted { background: var(--green-dim); border-color: var(--green-border); color: var(--green); font-weight: 600; }
+    .edge-item.rejected { background: var(--red-dim); border-color: var(--red-border); color: var(--red); text-decoration: line-through; opacity: .78; }
+    .edge-item.current { box-shadow: inset 0 0 0 1.5px var(--amber); }
+    .edge-item.next-up { background: var(--amber-dim); border-color: var(--amber-border); color: var(--amber); font-weight: 600; }
+    .line-sw { width: 20px; height: 3px; border-radius: 2px; display: inline-block; }
+    .mst-legend { margin-top: 12px; }
+    @media (max-width: 760px) {
+      .mst-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <h1>MST · Kruskal &amp; Prim</h1>
+    <p class="subtitle" id="key-rule">Kruskal: 전체 간선을 가중치 순으로 보며 사이클이 없으면 추가</p>
+  </header>
+
+  <section class="scene" aria-label="MST 시각화">
+    <div class="tab-bar" role="tablist" aria-label="알고리즘 선택">
+      <button type="button" class="tab active" id="tab-kruskal" role="tab" aria-selected="true">Kruskal (간선 중심)</button>
+      <button type="button" class="tab" id="tab-prim" role="tab" aria-selected="false">Prim (정점 확장)</button>
+    </div>
+
+    <div class="lesson-toolbar">
+      <div class="controls" aria-label="재생 제어">
+        <button type="button" id="btn-reset">처음</button>
+        <button type="button" id="btn-prev">← 이전</button>
+        <button type="button" id="btn-play" aria-pressed="false">재생</button>
+        <button type="button" id="btn-next" class="primary">다음 →</button>
+      </div>
+      <span class="step-counter" id="progress" aria-live="polite"></span>
+    </div>
+    <label for="slider" class="visually-hidden">단계 탐색</label>
+    <input type="range" id="slider" min="0" max="1" value="0" step="1">
+
+    <div class="current-explanation" aria-live="polite" aria-atomic="true">
+      <h2 id="step-title"></h2>
+      <p id="step-desc"></p>
+    </div>
+
+    <div class="mst-grid">
+      <div class="canvas-box">
+        <svg id="graph" viewBox="0 0 640 300" role="img" aria-label="최소 신장 트리 그래프"></svg>
+        <div class="legend mst-legend" aria-label="범례">
+          <span class="legend-item"><span class="line-sw" style="background:#b9c9dd"></span>미선택</span>
+          <span class="legend-item"><span class="line-sw" style="background:var(--green)"></span>MST 포함</span>
+          <span class="legend-item"><span class="line-sw" style="background:var(--red)"></span>사이클 제외</span>
+        </div>
+      </div>
+
+      <div class="list-box">
+        <div class="summary-row">
+          <span>MST 비용 <strong id="stat-cost">0</strong></span>
+          <span>간선 <strong id="stat-edges">0 / 5</strong></span>
+        </div>
+        <div class="list-title" id="list-title">가중치 순 간선</div>
+        <div class="edge-list" id="edge-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <details class="learning-detail">
+    <summary>Kruskal vs Prim 핵심 비교</summary>
+    <div class="detail-content">
+      <ul>
+        <li><strong>Kruskal</strong>: 모든 간선을 가중치 오름차순으로 정렬하고, Union-Find로 사이클이 생기지 않는 간선만 고릅니다. 여러 조각이 점점 합쳐집니다.</li>
+        <li><strong>Prim</strong>: 시작 정점(A)에서 출발해 현재 트리와 연결된 가장 싼 간선을 하나씩 확장합니다. 항상 하나의 트리가 자랍니다.</li>
+        <li><strong>공통점</strong>: 정점이 <code>V</code>개일 때 간선 <code>V - 1</code>개를 고르면 끝나며, 이 그래프에서는 둘 다 총 비용 <code>12</code>를 얻습니다.</li>
+      </ul>
+    </div>
+  </details>
+</main>
+
+<script src="../svg.js"></script>
+<script>
+(() => {
+  const NODES = [
+    { id: 0, x: 86,  y: 150, label: 'A' },
+    { id: 1, x: 230, y: 60,  label: 'B' },
+    { id: 2, x: 230, y: 240, label: 'C' },
+    { id: 3, x: 410, y: 60,  label: 'D' },
+    { id: 4, x: 410, y: 240, label: 'E' },
+    { id: 5, x: 554, y: 150, label: 'F' },
+  ];
+  const EDGES = [
+    { u: 0, v: 2, w: 1 },
+    { u: 0, v: 1, w: 2 },
+    { u: 3, v: 4, w: 2 },
+    { u: 1, v: 2, w: 3 },
+    { u: 4, v: 5, w: 3 },
+    { u: 1, v: 3, w: 4 },
+    { u: 2, v: 4, w: 5 },
+    { u: 3, v: 5, w: 6 },
+    { u: 1, v: 4, w: 7 },
+  ];
+
+  const nameOf = e => `${NODES[e.u].label}–${NODES[e.v].label}`;
+
+  function buildKruskal() {
+    const parent = NODES.map(n => n.id);
+    const find = x => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+    const sorted = [...EDGES].sort((a, b) => a.w - b.w);
+    const mst = [], rejected = [], touched = new Set();
+    let cost = 0;
+
+    const snaps = [{
+      title: '준비 · 모든 간선을 가중치 순으로 정렬',
+      desc: '가장 가벼운 간선부터 하나씩 보며, 사이클이 생기지 않으면 MST에 넣습니다.',
+      mst: [], rejected: [], current: null, nodes: new Set(), cost: 0, items: sorted
+    }];
+
+    for (const e of sorted) {
+      const ru = find(e.u), rv = find(e.v);
+      const ok = ru !== rv;
+      if (ok) {
+        parent[ru] = rv;
+        mst.push(e);
+        cost += e.w;
+        touched.add(e.u);
+        touched.add(e.v);
+      } else {
+        rejected.push(e);
+      }
+      snaps.push({
+        title: `${nameOf(e)} (비용 ${e.w}) · ${ok ? 'MST 추가' : '사이클 제외'}`,
+        desc: ok
+          ? `${NODES[e.u].label}와 ${NODES[e.v].label}가 서로 다른 묶음이라 사이클이 없습니다. 총 비용 ${cost}.`
+          : `${NODES[e.u].label}와 ${NODES[e.v].label}는 이미 연결되어 있어 넣으면 사이클이 생깁니다.`,
+        mst: [...mst], rejected: [...rejected], current: e, nodes: new Set(touched), cost, items: sorted
+      });
+      if (mst.length === NODES.length - 1) {
+        snaps.push({
+          title: `완료 · MST 비용 ${cost}`,
+          desc: `정점 ${NODES.length}개를 간선 ${mst.length}개로 모두 연결했습니다.`,
+          mst: [...mst], rejected: [...rejected], current: null, nodes: new Set(touched), cost, items: sorted
+        });
+        break;
+      }
+    }
+    return snaps;
+  }
+
+  function buildPrim() {
+    const adj = Array.from({ length: NODES.length }, () => []);
+    EDGES.forEach(e => {
+      adj[e.u].push({ to: e.v, e });
+      adj[e.v].push({ to: e.u, e });
+    });
+    const inTree = new Set([0]);
+    const mst = [], rejected = [];
+    let cost = 0;
+    let pq = [];
+
+    const pushFrom = u => {
+      adj[u].forEach(({ to, e }) => { if (!inTree.has(to)) pq.push({ u, v: to, w: e.w, e }); });
+      pq.sort((a, b) => a.w - b.w);
+    };
+    pushFrom(0);
+
+    const snaps = [{
+      title: '준비 · 정점 A에서 시작',
+      desc: 'A를 트리에 넣고, A와 인접한 간선을 후보(우선순위 큐)에 올립니다.',
+      mst: [], rejected: [], current: null, nodes: new Set(inTree), cost: 0, pq: [...pq]
+    }];
+
+    while (pq.length && mst.length < NODES.length - 1) {
+      const top = pq.shift();
+      if (inTree.has(top.v)) {
+        rejected.push(top.e);
+        snaps.push({
+          title: `${nameOf(top.e)} (비용 ${top.w}) · 제외`,
+          desc: `정점 ${NODES[top.v].label}가 이미 트리에 포함되어 있어 건너뜁니다.`,
+          mst: [...mst], rejected: [...rejected], current: top.e, nodes: new Set(inTree), cost, pq: [...pq]
+        });
+        continue;
+      }
+      inTree.add(top.v);
+      mst.push(top.e);
+      cost += top.w;
+      pushFrom(top.v);
+      snaps.push({
+        title: `${nameOf(top.e)} (비용 ${top.w}) · 정점 ${NODES[top.v].label} 확장`,
+        desc: `후보 중 가장 싼 간선을 골라 ${NODES[top.v].label}를 트리에 합칩니다. 총 비용 ${cost}.`,
+        mst: [...mst], rejected: [...rejected], current: top.e, nodes: new Set(inTree), cost, pq: [...pq]
+      });
+    }
+
+    snaps.push({
+      title: `완료 · MST 비용 ${cost}`,
+      desc: `정점 A에서 출발해 모든 정점을 최소 비용 ${cost}로 연결했습니다.`,
+      mst: [...mst], rejected: [...rejected], current: null, nodes: new Set(inTree), cost, pq: []
+    });
+    return snaps;
+  }
+
+  let algo = 'kruskal', steps = buildKruskal(), idx = 0, timer = null;
+  const $ = id => document.getElementById(id);
+
+  function renderGraph(s) {
+    const svg = $('graph');
+    svg.replaceChildren();
+    EDGES.forEach(e => {
+      const a = NODES[e.u], b = NODES[e.v];
+      const inMst = s.mst.includes(e);
+      const isRej = s.rejected.includes(e);
+      const isCur = s.current === e;
+      const stroke = inMst ? '#247251' : isRej ? '#b43c3a' : '#b9c9dd';
+      const width = isCur ? 4 : inMst ? 3.2 : 1.6;
+      const attrs = { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke, 'stroke-width': width, 'stroke-linecap': 'round' };
+      if (isRej) { attrs['stroke-dasharray'] = '5 4'; attrs['stroke-opacity'] = '0.6'; }
+      svg.append(svgElement('line', attrs));
+
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      svg.append(svgElement('rect', { x: mx - 11, y: my - 10, width: 22, height: 20, rx: 6, fill: isCur ? '#fdf6ea' : '#ffffff', stroke: isCur ? '#91601e' : '#d9e2ee' }));
+      svg.append(svgElement('text', {
+        x: mx, y: my + 4, 'text-anchor': 'middle',
+        'font-family': 'var(--mono)', 'font-size': 12, 'font-weight': inMst || isCur ? 700 : 500,
+        fill: inMst ? '#247251' : isRej ? '#b43c3a' : '#52647b'
+      }, String(e.w)));
+    });
+
+    NODES.forEach(n => {
+      const active = s.nodes.has(n.id);
+      svg.append(svgElement('circle', {
+        cx: n.x, cy: n.y, r: 20,
+        fill: active ? '#e6f0fa' : '#ffffff',
+        stroke: active ? '#0066CC' : '#b9c9dd',
+        'stroke-width': active ? 2.4 : 1.5
+      }));
+      svg.append(svgElement('text', {
+        x: n.x, y: n.y + 5, 'text-anchor': 'middle',
+        'font-size': 14, 'font-weight': 700,
+        fill: active ? '#0066CC' : '#52647b'
+      }, n.label));
+    });
+  }
+
+  function renderList(s) {
+    $('stat-cost').textContent = s.cost;
+    $('stat-edges').textContent = `${s.mst.length} / ${NODES.length - 1}`;
+    const box = $('edge-list');
+    box.replaceChildren();
+
+    if (algo === 'kruskal') {
+      $('list-title').textContent = '가중치 순 간선 목록';
+      s.items.forEach(e => {
+        const div = document.createElement('div');
+        const st = s.mst.includes(e) ? 'accepted' : s.rejected.includes(e) ? 'rejected' : '';
+        div.className = 'edge-item ' + st + (s.current === e ? ' current' : '');
+        div.innerHTML = `<span>${nameOf(e)}</span><span>${e.w}</span>`;
+        box.append(div);
+      });
+    } else {
+      $('list-title').textContent = '다음 후보 간선 (우선순위 큐)';
+      if (!s.pq.length) {
+        box.innerHTML = '<div class="minor">후보 없음</div>';
+      } else {
+        s.pq.forEach((item, i) => {
+          const div = document.createElement('div');
+          div.className = 'edge-item' + (i === 0 ? ' next-up' : '');
+          div.innerHTML = `<span>${NODES[item.u].label} → ${NODES[item.v].label}</span><span>${item.w}</span>`;
+          box.append(div);
+        });
+      }
+    }
+  }
+
+  function stop() {
+    clearInterval(timer);
+    timer = null;
+    $('btn-play').textContent = '재생';
+    $('btn-play').setAttribute('aria-pressed', 'false');
+  }
+
+  function render() {
+    const s = steps[idx];
+    $('step-title').textContent = s.title;
+    $('step-desc').textContent = s.desc;
+    $('progress').textContent = `${idx + 1} / ${steps.length}`;
+    $('slider').max = steps.length - 1;
+    $('slider').value = idx;
+    $('btn-prev').disabled = idx === 0;
+    $('btn-next').disabled = idx === steps.length - 1;
+    renderGraph(s);
+    renderList(s);
+  }
+
+  function go(n) {
+    stop();
+    idx = Math.max(0, Math.min(steps.length - 1, n));
+    render();
+  }
+
+  function setAlgo(nextAlgo) {
+    stop();
+    algo = nextAlgo;
+    steps = algo === 'kruskal' ? buildKruskal() : buildPrim();
+    idx = 0;
+    $('tab-kruskal').classList.toggle('active', algo === 'kruskal');
+    $('tab-prim').classList.toggle('active', algo === 'prim');
+    $('tab-kruskal').setAttribute('aria-selected', String(algo === 'kruskal'));
+    $('tab-prim').setAttribute('aria-selected', String(algo === 'prim'));
+    $('key-rule').textContent = algo === 'kruskal'
+      ? 'Kruskal: 전체 간선을 가중치 순으로 보며 사이클이 없으면 추가'
+      : 'Prim: 시작 정점 A에서 연결된 가장 싼 간선으로 트리를 확장';
+    render();
+  }
+
+  $('tab-kruskal').addEventListener('click', () => setAlgo('kruskal'));
+  $('tab-prim').addEventListener('click', () => setAlgo('prim'));
+  $('btn-reset').addEventListener('click', () => go(0));
+  $('btn-prev').addEventListener('click', () => go(idx - 1));
+  $('btn-next').addEventListener('click', () => go(idx + 1));
+  $('slider').addEventListener('input', e => go(Number(e.target.value)));
+  $('btn-play').addEventListener('click', () => {
+    if (timer) { stop(); return; }
+    if (idx === steps.length - 1) idx = 0;
+    $('btn-play').textContent = '정지';
+    $('btn-play').setAttribute('aria-pressed', 'true');
+    render();
+    timer = setInterval(() => {
+      if (idx < steps.length - 1) { idx++; render(); }
+      else stop();
+    }, 1400);
+  });
+
+  render();
+})();
+</script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>

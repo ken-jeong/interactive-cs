@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CS 인터랙티브 시각화</title>
+  <link rel="stylesheet" href="./theme.css">
+</head>
+<body class="home">
+  <main>
+    <header>
+      <h1>CS 인터랙티브 시각화</h1>
+      <p>알고리즘 · 운영체제 · 시스템 프로그래밍 · 네트워크의 핵심 동작을 한 단계씩 확인합니다.</p>
+    </header>
+
+    <section data-category="algorithms">
+      <h2>알고리즘</h2>
+      <nav aria-label="알고리즘 시각화">
+        <a href="./algorithms/floyd_warshall.html">
+          <strong>Floyd-Warshall</strong>
+          <span>경유지 K를 거쳐 최단 거리를 갱신하는 과정</span>
+        </a>
+        <a href="./algorithms/prim-and-kruskal.html">
+          <strong>MST · Kruskal &amp; Prim</strong>
+          <span>최소 신장 트리를 만드는 두 탐욕 알고리즘 비교</span>
+        </a>
+        <a href="./algorithms/residual_network.html">
+          <strong>잔여 네트워크 &amp; 증가 경로</strong>
+          <span>역방향 간선으로 유량을 되돌려 최대 유량을 찾는 원리</span>
+        </a>
+      </nav>
+    </section>
+
+    <section data-category="operating-systems">
+      <h2>운영체제</h2>
+      <nav aria-label="운영체제 시각화">
+        <a href="./operating-systems/critical_section.html">
+          <strong>CRITICAL_SECTION</strong>
+          <span>프로세스 내 스레드의 상호 배제와 재진입</span>
+        </a>
+        <a href="./operating-systems/event.html">
+          <strong>Event</strong>
+          <span>Manual-Reset과 Auto-Reset의 신호 전달 비교</span>
+        </a>
+        <a href="./operating-systems/monitor_message_passing.html">
+          <strong>Monitor &amp; Message Passing</strong>
+          <span>조건 대기열 기반 모니터와 채널 메시지 통신 비교</span>
+        </a>
+        <a href="./operating-systems/producer_consumer_interactive.html">
+          <strong>Producer &amp; Consumer</strong>
+          <span>유한 버퍼와 세마포어 e · s · n 단계별 동작</span>
+        </a>
+      </nav>
+    </section>
+
+    <section data-category="system-programming">
+      <h2>시스템 프로그래밍</h2>
+      <nav aria-label="시스템 프로그래밍 시각화">
+        <a href="./system-programming/mutex.html">
+          <strong>pthread_mutex</strong>
+          <span>뮤텍스 소유권, 재귀 잠금과 대기 큐</span>
+        </a>
+        <a href="./system-programming/cond.html">
+          <strong>pthread_cond</strong>
+          <span>조건 변수 대기, 신호와 뮤텍스 재획득</span>
+        </a>
+        <a href="./system-programming/rwlock.html">
+          <strong>pthread_rwlock</strong>
+          <span>읽기 공유 잠금과 쓰기 독점 잠금</span>
+        </a>
+        <a href="./system-programming/semaphore.html">
+          <strong>sem</strong>
+          <span>세마포어 카운트로 동시 접근 수 제한</span>
+        </a>
+      </nav>
+    </section>
+
+    <section data-category="networks">
+      <h2>네트워크</h2>
+      <nav aria-label="네트워크 시각화">
+        <a href="./networks/tcp.html">
+          <strong>TCP · Seq·ACK와 연결 관리</strong>
+          <span>바이트 순서 번호, 누적 ACK, 연결 수립과 종료</span>
+        </a>
+        <a href="./networks/tcp-error-control.html">
+          <strong>TCP 오류 제어</strong>
+          <span>손실·손상·중복 복구와 빠른 재전송</span>
+        </a>
+        <a href="./networks/tcp-flow-control.html">
+          <strong>TCP 흐름 제어</strong>
+          <span>수신 버퍼 사용량과 rwnd에 따른 전송 조절</span>
+        </a>
+        <a href="./networks/tcp-congestion-control.html">
+          <strong>TCP 혼잡 제어</strong>
+          <span>Reno의 Slow Start, 혼잡 회피, 빠른 회복</span>
+        </a>
+        <a href="./networks/udp.html">
+          <strong>UDP · 데이터그램 전송</strong>
+          <span>연결 수립 없는 독립 전송과 손실·순서 뒤바뀜</span>
+        </a>
+        <a href="./networks/reliable-transfer.html">
+          <strong>RDT · 신뢰적 데이터 전송</strong>
+          <span>오류와 손실에 대응하는 RDT 1.0~3.0의 발전</span>
+        </a>
+        <a href="./networks/arq.html">
+          <strong>ARQ · S&amp;W · GBN · SR</strong>
+          <span>손실 시 재전송 범위와 수신 버퍼 차이 비교</span>
+        </a>
+        <a href="./networks/routing.html">
+          <strong>라우팅 · RIP &amp; OSPF</strong>
+          <span>벨만-포드 거리 벡터 교환과 다익스트라 최단 경로 트리 비교</span>
+        </a>
+      </nav>
+    </section>
+  </main>
+  <script src="./tab-bar.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TCP 혼잡 제어</title>
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="./transport.css">
+</head>
+<body data-protocol="tcp" class="minimal-lesson">
+<main class="page">
+  <header>
+    <a class="home-link" href="../index.html">← 학습 목록</a>
+    <h1>TCP 혼잡 제어</h1>
+    <p class="subtitle">TCP는 혼잡 윈도(cwnd)를 키워 전송량을 늘리고, 혼잡 신호를 받으면 윈도를 줄입니다.</p>
+    <nav class="topic-nav" aria-label="TCP 학습 주제">
+      <a href="./tcp.html">TCP</a>
+      <a href="./tcp-error-control.html">오류 제어</a>
+      <a href="./tcp-flow-control.html">흐름 제어</a>
+      <a href="./tcp-congestion-control.html" aria-current="page">혼잡 제어</a>
+    </nav>
+  </header>
+
+  <section class="scene learning-stage" aria-label="단계별 학습">
+    <div class="lesson-toolbar">
+      <div class="scenario-picker">
+        <label for="scenario">학습 예시</label>
+        <select id="scenario">
+          <option value="congestion">Reno · 중복 ACK 3개와 빠른 회복</option>
+          <option value="congestion-timeout">Reno · 타임아웃(RTO) 후 Slow Start</option>
+        </select>
+      </div>
+      <span id="count" aria-live="polite"></span>
+    </div>
+    <div class="controls" aria-label="재생 제어">
+      <button id="reset" type="button">처음</button>
+      <button id="prev" type="button">← 이전</button>
+      <button id="play" type="button" aria-pressed="false">재생</button>
+      <button id="next" type="button" class="primary">다음 →</button>
+    </div>
+    <label for="progress" class="visually-hidden">단계 탐색</label>
+    <input id="progress" type="range" min="0" max="1" step="1" value="0">
+
+    <div class="current-explanation" aria-live="polite" aria-atomic="true">
+      <h2 id="current-title"></h2>
+      <p id="description"></p>
+    </div>
+
+    <section id="control-state" class="learning-metrics" aria-labelledby="control-heading" hidden>
+      <h2 id="control-heading">Reno 윈도 변화</h2>
+      <dl class="metrics" aria-live="polite" id="metrics"></dl>
+      <div id="buffer-state" hidden><progress id="buffer-meter" max="200" value="0"></progress><p id="buffer-caption"></p></div>
+      <div id="cwnd-state" hidden>
+        <svg id="cwnd-chart" role="img" aria-label="단계별 혼잡 윈도 cwnd 변화"></svg>
+      </div>
+      <details class="calculation">
+        <summary>계산식과 가정</summary>
+        <p id="window-rule"></p>
+        <p class="minor" id="control-note"></p>
+      </details>
+    </section>
+  </section>
+
+  <details class="learning-detail">
+    <summary>패킷과 라우터 대기열 보기</summary>
+    <div class="detail-content">
+      <section id="mechanism" class="learning-visual" aria-labelledby="mechanism-heading" hidden>
+        <div class="mechanism-head"><h2 id="mechanism-heading"></h2><span id="mechanism-phase" class="phase-badge"></span></div>
+        <div id="mechanism-view"></div>
+        <details class="diagram-note"><summary>그림 읽는 법</summary><p class="minor" id="mechanism-note"></p></details>
+      </section>
+    </div>
+  </details>
+
+  <details id="trace-details" class="learning-detail">
+    <summary>전체 패킷 시간선</summary>
+    <div class="detail-content">
+      <svg id="trace" role="img" aria-labelledby="trace-title trace-desc"></svg>
+    </div>
+  </details>
+
+  <details class="learning-detail">
+    <summary>송수신 상태와 단계 목록</summary>
+    <div class="detail-content">
+      <dl>
+        <div><dt>송신 측</dt><dd id="sender"></dd></div>
+        <div><dt>수신 측</dt><dd id="receiver"></dd></div>
+        <div><dt>앱 전달</dt><dd id="delivered"></dd></div>
+      </dl>
+      <ol id="steps" aria-label="단계 목록"></ol>
+    </div>
+  </details>
+
+  <details class="learning-detail">
+    <summary>개념 정리와 참고</summary>
+    <div class="detail-content">
+      <ul>
+        <li><strong>Slow Start</strong>: <code>cwnd &lt; ssthresh</code> 구간에서 RTT마다 약 2배씩 빠르게 늘립니다.</li>
+        <li><strong>Congestion Avoidance</strong>: <code>ssthresh</code> 이후에는 RTT당 약 1 MSS씩 선형 증가합니다.</li>
+        <li><strong>Reno 손실 대응</strong>: 중복 ACK 3개는 절반(빠른 회복), 타임아웃(RTO)은 <code>cwnd = 1</code>로 더 강하게 줄입니다.</li>
+      </ul>
+      <p class="minor" style="margin-top:10px">참고: <a href="https://www.rfc-editor.org/rfc/rfc5681.html">RFC 5681 · TCP Congestion Control</a></p>
+    </div>
+  </details>
+</main>
+<script src="../svg.js"></script>
+<script src="./tcp-visual.js"></script>
+<script src="./transport.js"></script>
+<script src="../tab-bar.js" defer></script>
+</body>
+</html>
